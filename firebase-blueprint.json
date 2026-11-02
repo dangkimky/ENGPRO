@@ -1,0 +1,30 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Stores user progress and settings",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string" },
+        "progress": {
+          "type": "object",
+          "properties": {
+            "learnedWords": { "type": "array", "items": { "type": "integer" } },
+            "knownWords": { "type": "array", "items": { "type": "integer" } },
+            "topicProgress": { "type": "object" },
+            "lastActivity": { "type": "object" }
+          }
+        },
+        "customWords": { "type": "array" },
+        "settings": { "type": "object" }
+      },
+      "required": ["username", "progress"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles indexed by UID"
+    }
+  }
+}
