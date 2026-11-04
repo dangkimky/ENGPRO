@@ -1,0 +1,32 @@
+{
+  "short_name": "ENGPRO",
+  "name": "ENGPRO — AI English Coach & VSTEP Mastery",
+  "description": "Nền tảng EdTech luyện thi VSTEP & đàm thoại tiếng Anh 1:1 thời gian thực cùng Giám khảo AI.",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#0f172a",
+  "theme_color": "#4f46e5",
+  "display": "standalone",
+  "orientation": "portrait",
+  "scope": "/",
+  "categories": ["education", "productivity", "games"]
+}

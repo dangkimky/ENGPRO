@@ -40,7 +40,8 @@ import {
   Compass,
   Layers,
   Lock,
-  Unlock
+  Unlock,
+  Gem
 } from 'lucide-react';
 import { AIChatRoom } from './components/AIChatRoom';
 import { WritingStudio } from './components/WritingStudio';
@@ -57,6 +58,13 @@ import { AILiveSpeaking1on1 } from './components/AILiveSpeaking1on1';
 import { LuckySpinWheel, SpinPrize } from './components/LuckySpinWheel';
 import { CommercialStore, PricingPlan } from './components/CommercialStore';
 import { VipPaywallModal } from './components/VipPaywallModal';
+import { SwipeVocabLab } from './components/SwipeVocabLab';
+import { GachaChestCollection } from './components/GachaChestCollection';
+import { DiamondRankLeague } from './components/DiamondRankLeague';
+import { MobileBottomNav, AppView } from './components/MobileBottomNav';
+import { InstallAppBanner } from './components/InstallAppBanner';
+import { soundFx } from './utils/soundFx';
+import { COLLECTIBLE_CARDS } from './data/cardsData';
 import { vocabulary as staticVocabulary, topics, Word } from './data/vocabulary';
 import { UserProgress, INITIAL_PROGRESS, evaluateLevel, User, UserSettings, DEFAULT_SETTINGS, WeaknessItem, PlacementResult, SrsWordItem } from './types';
 import { calculateNextSrsState } from './utils/srsEngine';
@@ -92,7 +100,7 @@ const MUSIC = {
 };
 
 export default function App() {
-  const [view, setView] = useState<'home' | 'topic' | 'game' | 'library' | 'profile' | 'review' | 'auth' | 'settings' | 'vstep_exam' | 'ai_chat' | 'writing_lab' | 'dictation' | 'speaking_lab' | 'daily_session' | 'weakness_notebook' | 'placement_test' | 'active_vocab' | 'stories_reader' | 'neuro_hub' | 'live_speaking_1on1' | 'commercial_store'>('auth');
+  const [view, setView] = useState<AppView>('auth');
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState(''); // Used for email in Firebase
   const [password, setPassword] = useState('');
@@ -107,12 +115,23 @@ export default function App() {
     title: 'Mở Khóa Giám Khảo AI Live 1:1',
     desc: 'Nâng cấp gói VIP để đàm thoại không giới hạn cùng 4 Giám khảo AI bản xứ và nhận phân tích chấm điểm chi tiết.'
   });
-  const [homeCategory, setHomeCategory] = useState<'all' | 'core' | 'exam' | 'neuro' | 'vip'>('all');
+  const [homeCategory, setHomeCategory] = useState<'all' | 'dopamine' | 'core' | 'exam' | 'neuro' | 'vip'>('all');
 
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<number>(1);
   const [progress, setProgress] = useState<UserProgress>(INITIAL_PROGRESS);
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
+
+  // Equipped Collectible Card & Perks
+  const equippedCard = useMemo(() => {
+    return COLLECTIBLE_CARDS.find(c => c.id === progress.equippedCardId);
+  }, [progress.equippedCardId]);
+
+  const equippedCardBoost = useMemo(() => {
+    if (!equippedCard) return 0;
+    if (equippedCard.perkType === 'xp_boost') return equippedCard.perkValue;
+    return 0;
+  }, [equippedCard]);
 
   const audioRefs = React.useRef<{ [key: string]: HTMLAudioElement }>({});
   const bgMusicRef = React.useRef<HTMLAudioElement | null>(null);
@@ -150,9 +169,17 @@ export default function App() {
 
   const playSound = (soundName: keyof typeof SOUNDS) => {
     if (!settings.audio.soundEffectsEnabled) return;
-    const audio = new Audio(SOUNDS[soundName]);
-    audio.volume = settings.audio.volume;
-    audio.play().catch(e => console.log('Audio play failed:', e));
+    try {
+      if (soundName === 'correct') soundFx.playCorrect(1);
+      else if (soundName === 'wrong') soundFx.playWrong();
+      else if (soundName === 'levelUp') soundFx.playLevelUp();
+      else if (soundName === 'finish') soundFx.playCoinShower(5);
+      else soundFx.playTap(0.3);
+    } catch (e) {
+      const audio = new Audio(SOUNDS[soundName]);
+      audio.volume = settings.audio.volume;
+      audio.play().catch(e => console.log('Audio play failed:', e));
+    }
   };
 
   useEffect(() => {
@@ -358,14 +385,40 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  const syncProgress = async (newProgress: UserProgress) => {
-    if (!auth.currentUser) return;
-    try {
-      const userDocRef = doc(db, 'users', auth.currentUser.uid);
-      await updateDoc(userDocRef, { progress: newProgress });
-    } catch (err) {
-      console.error(err);
+  const syncProgress = async (newProgressOrPartial: Partial<UserProgress>) => {
+    setProgress(prev => {
+      const merged: UserProgress = { ...prev, ...newProgressOrPartial };
+      if (auth.currentUser) {
+        const userDocRef = doc(db, 'users', auth.currentUser.uid);
+        updateDoc(userDocRef, { progress: merged }).catch(err => console.error(err));
+      }
+      return merged;
+    });
+  };
+
+  const formatAuthError = (err: any): string => {
+    const code = err?.code || '';
+    const message = err?.message || '';
+    if (code === 'auth/unauthorized-domain' || message.includes('auth/unauthorized-domain')) {
+      const currentHost = typeof window !== 'undefined' ? window.location.hostname : 'domain Render';
+      return `Tên miền hiện tại (${currentHost}) chưa được thêm vào Authorized Domains trong Firebase Console. Vui lòng vào Firebase Console > Authentication > Settings > Authorized domains và thêm "${currentHost}".`;
     }
+    if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+      return 'Email hoặc mật khẩu không chính xác.';
+    }
+    if (code === 'auth/email-already-in-use') {
+      return 'Email này đã được sử dụng cho một tài khoản khác.';
+    }
+    if (code === 'auth/weak-password') {
+      return 'Mật khẩu phải có ít nhất 6 ký tự.';
+    }
+    if (code === 'auth/invalid-email') {
+      return 'Định dạng email không hợp lệ.';
+    }
+    if (code === 'auth/popup-closed-by-user') {
+      return 'Cửa sổ đăng nhập Google đã bị đóng trước khi hoàn tất.';
+    }
+    return message || 'Đã có lỗi xảy ra trong quá trình xác thực.';
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -375,7 +428,7 @@ export default function App() {
       await signInWithEmailAndPassword(auth, username, password);
       playSound('start');
     } catch (err: any) {
-      setAuthError(err.message);
+      setAuthError(formatAuthError(err));
     }
   };
 
@@ -386,7 +439,7 @@ export default function App() {
       await createUserWithEmailAndPassword(auth, username, password);
       playSound('start');
     } catch (err: any) {
-      setAuthError(err.message);
+      setAuthError(formatAuthError(err));
     }
   };
 
@@ -397,7 +450,7 @@ export default function App() {
       await signInWithPopup(auth, provider);
       playSound('start');
     } catch (err: any) {
-      setAuthError(err.message);
+      setAuthError(formatAuthError(err));
     }
   };
 
@@ -654,15 +707,15 @@ export default function App() {
           borderColor: `${settings.theme.textColor}22`
         }}
       >
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 h-16 flex items-center justify-between gap-2">
           {/* Brand Logo & VIP status */}
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => { playSound('click'); setView('home'); }}>
-            <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
-              <Award size={24} />
+          <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => { playSound('click'); setView('home'); }}>
+            <div className="w-9 h-9 sm:w-10 sm:h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
+              <Award size={22} />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-black text-lg tracking-tight leading-tight">ENGPRO</h1>
+              <div className="flex items-center gap-1.5">
+                <h1 className="font-black text-base sm:text-lg tracking-tight leading-tight">ENGPRO</h1>
                 {progress.isVip ? (
                   <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 font-black text-[10px] shadow-sm flex items-center gap-1">
                     <Crown size={11} className="fill-slate-950" /> VIP
@@ -680,48 +733,15 @@ export default function App() {
           <nav className="flex items-center gap-1.5 sm:gap-2">
             {user && (
               <>
-                {/* 15' AI Coach Quick Button */}
-                <button 
-                  onClick={() => { playSound('click'); setView('daily_session'); }} 
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs transition-all shadow-sm ${
-                    view === 'daily_session' 
-                      ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-indigo-200' 
-                      : 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/60'
-                  }`}
-                  title="Phiên học 15 phút AI Coach"
+                {/* Gems Counter Badge */}
+                <div 
+                  onClick={() => { playSound('click'); setView('cards_gacha'); }}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-cyan-50 text-cyan-800 font-black text-xs border border-cyan-200 cursor-pointer hover:bg-cyan-100 transition-all active:scale-95" 
+                  title={`Ngọc Tinh Thể: ${progress.gems ?? 60} (Nhấn để mở rương báu)`}
                 >
-                  <Flame size={15} className="text-amber-500 fill-amber-500 animate-bounce" />
-                  <span className="font-black hidden sm:inline">15' AI Coach</span>
-                </button>
-
-                {/* VIP Upgrade Store Button */}
-                <button 
-                  onClick={() => { playSound('click'); setView('commercial_store'); }} 
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-black text-xs transition-all shadow-md ${
-                    progress.isVip
-                      ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 shadow-amber-200'
-                      : 'bg-gradient-to-r from-rose-500 to-amber-500 text-white shadow-rose-200 hover:scale-105 animate-pulse'
-                  }`}
-                  title="Cửa hàng VIP & Nâng cấp bản quyền"
-                >
-                  <Crown size={14} className={progress.isVip ? 'fill-slate-950' : 'text-white'} />
-                  <span className="hidden md:inline">{progress.isVip ? 'Gói VIP' : 'Nâng Cấp VIP (-50%)'}</span>
-                </button>
-
-                {/* Lucky Spin Wheel Button */}
-                <button 
-                  onClick={() => { playSound('click'); setIsLuckySpinOpen(true); }} 
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl font-black text-xs bg-gradient-to-r from-purple-500 to-indigo-600 text-white shadow-sm hover:opacity-95 transition-all relative"
-                  title="Vòng quay may mắn mỗi ngày"
-                >
-                  <Sparkles size={14} className="text-yellow-300" />
-                  <span className="hidden lg:inline">Vòng Quay</span>
-                  {(progress.freeSpinsAvailable || 0) > 0 && (
-                    <span className="w-2 h-2 rounded-full bg-rose-400 absolute -top-0.5 -right-0.5 animate-ping" />
-                  )}
-                </button>
-
-                <div className="w-px h-6 bg-slate-200 mx-0.5 hidden sm:block" />
+                  <Gem size={13} className="text-cyan-600 fill-cyan-500 animate-pulse" />
+                  <span>{progress.gems ?? 60}</span>
+                </div>
 
                 {/* Streak Badge */}
                 <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-orange-50 text-orange-700 font-bold text-xs border border-orange-200/60" title={`Chuỗi học: ${progress.streak || 0} ngày`}>
@@ -735,18 +755,59 @@ export default function App() {
                   <span>{progress.xp || 0}</span>
                 </div>
 
+                {/* Lucky Spin Wheel Button */}
+                <button 
+                  onClick={() => { playSound('click'); setIsLuckySpinOpen(true); }} 
+                  className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl font-black text-xs bg-gradient-to-r from-purple-500 to-indigo-600 text-white shadow-sm hover:opacity-95 transition-all relative active:scale-95"
+                  title="Vòng quay may mắn mỗi ngày"
+                >
+                  <Sparkles size={14} className="text-yellow-300" />
+                  <span className="hidden md:inline">Vòng Quay</span>
+                  {(progress.freeSpinsAvailable || 0) > 0 && (
+                    <span className="w-2 h-2 rounded-full bg-rose-400 absolute -top-0.5 -right-0.5 animate-ping" />
+                  )}
+                </button>
+
+                {/* Desktop Quick Nav Buttons */}
+                <div className="w-px h-6 bg-slate-200 mx-0.5 hidden lg:block" />
+
+                {/* 15' AI Coach Quick Button (Desktop) */}
+                <button 
+                  onClick={() => { playSound('click'); setView('daily_session'); }} 
+                  className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs transition-all shadow-sm ${
+                    view === 'daily_session' 
+                      ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-indigo-200' 
+                      : 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/60'
+                  }`}
+                  title="Phiên học 15 phút AI Coach"
+                >
+                  <Flame size={15} className="text-amber-500 fill-amber-500 animate-bounce" />
+                  <span className="font-black">15' AI Coach</span>
+                </button>
+
+                {/* VIP Upgrade Store Button (Desktop) */}
+                <button 
+                  onClick={() => { playSound('click'); setView('commercial_store'); }} 
+                  className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-black text-xs transition-all shadow-md ${
+                    progress.isVip
+                      ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 shadow-amber-200'
+                      : 'bg-gradient-to-r from-rose-500 to-amber-500 text-white shadow-rose-200 hover:scale-105 animate-pulse'
+                  }`}
+                  title="Cửa hàng VIP & Nâng cấp bản quyền"
+                >
+                  <Crown size={14} className={progress.isVip ? 'fill-slate-950' : 'text-white'} />
+                  <span>{progress.isVip ? 'Gói VIP' : 'VIP (-50%)'}</span>
+                </button>
+
                 <div className="w-px h-6 bg-slate-200 mx-0.5 hidden sm:block" />
 
-                <button onClick={() => { playSound('click'); setView('library'); }} className={`p-2 rounded-xl transition-colors ${view === 'library' ? 'bg-indigo-50 text-indigo-600' : 'hover:bg-slate-100 text-slate-600'}`} title="Sổ từ vựng">
-                  <Library size={18} />
-                </button>
-                <button onClick={() => { playSound('click'); setView('settings'); }} className={`p-2 rounded-xl transition-colors ${view === 'settings' ? 'bg-indigo-50 text-indigo-600' : 'hover:bg-slate-100 text-slate-600'}`} title="Cài đặt">
-                  <Settings size={18} />
-                </button>
-                <button onClick={() => { playSound('click'); setView('profile'); }} className={`p-2 rounded-xl transition-colors ${view === 'profile' ? 'bg-indigo-50 text-indigo-600' : 'hover:bg-slate-100 text-slate-600'}`} title="Hồ sơ">
+                <button onClick={() => { playSound('click'); setView('profile'); }} className={`p-2 rounded-xl transition-colors ${view === 'profile' ? 'bg-indigo-50 text-indigo-600' : 'hover:bg-slate-100 text-slate-600'}`} title="Hồ sơ cá nhân">
                   <UserIcon size={18} />
                 </button>
-                <button onClick={() => { playSound('click'); logout(); }} className="p-2 rounded-xl transition-colors hover:bg-red-50 text-red-600" title="Đăng xuất">
+                <button onClick={() => { playSound('click'); setView('settings'); }} className={`p-2 rounded-xl transition-colors hidden sm:block ${view === 'settings' ? 'bg-indigo-50 text-indigo-600' : 'hover:bg-slate-100 text-slate-600'}`} title="Cài đặt">
+                  <Settings size={18} />
+                </button>
+                <button onClick={() => { playSound('click'); logout(); }} className="p-2 rounded-xl transition-colors hover:bg-red-50 text-red-600 hidden sm:block" title="Đăng xuất">
                   <LogOut size={18} />
                 </button>
               </>
@@ -755,7 +816,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-6">
+      <main className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6 pb-28 sm:pb-8">
         <AnimatePresence mode="wait">
           {view === 'auth' && (
             <motion.div
@@ -798,9 +859,9 @@ export default function App() {
                 </div>
 
                 {authError && (
-                  <p className="text-sm text-center text-red-600">
+                  <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs sm:text-sm text-red-600 leading-relaxed text-center break-words">
                     {authError}
-                  </p>
+                  </div>
                 )}
 
                 <button
@@ -944,6 +1005,209 @@ export default function App() {
                 <div className="absolute bottom-0 right-1/4 w-80 h-80 bg-indigo-500/20 rounded-full -mb-20 blur-3xl pointer-events-none" />
               </div>
 
+              {/* DOPAMINE QUICK LAUNCH BAR */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div 
+                  onClick={() => { playSound('click'); setView('swipe_vocab'); }}
+                  className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/15 to-orange-500/15 border-2 border-amber-400 hover:border-amber-500 cursor-pointer transition-all active:scale-95 shadow-sm flex items-center justify-between group"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-md shadow-amber-200">
+                      <Zap size={20} className="fill-white" />
+                    </div>
+                    <div>
+                      <span className="text-[9px] font-black uppercase text-amber-700 bg-amber-100 px-1.5 py-0.2 rounded-md">HOT</span>
+                      <h4 className="text-xs font-black text-slate-900 group-hover:text-amber-600 transition-colors">Lướt Thẻ 5s</h4>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                </div>
+
+                <div 
+                  onClick={() => { playSound('click'); setView('cards_gacha'); }}
+                  className="p-3.5 rounded-2xl bg-gradient-to-r from-purple-500/15 to-indigo-500/15 border-2 border-purple-400 hover:border-purple-500 cursor-pointer transition-all active:scale-95 shadow-sm flex items-center justify-between group"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold shadow-md shadow-purple-200">
+                      <Gift size={20} />
+                    </div>
+                    <div>
+                      <span className="text-[9px] font-black uppercase text-purple-700 bg-purple-100 px-1.5 py-0.2 rounded-md">{progress.gems ?? 60} Ngọc</span>
+                      <h4 className="text-xs font-black text-slate-900 group-hover:text-purple-600 transition-colors">Rương Báu SSR</h4>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                </div>
+
+                <div 
+                  onClick={() => { playSound('click'); setView('leaderboard'); }}
+                  className="p-3.5 rounded-2xl bg-gradient-to-r from-yellow-500/15 to-amber-500/15 border-2 border-yellow-400 hover:border-yellow-500 cursor-pointer transition-all active:scale-95 shadow-sm flex items-center justify-between group"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-10 h-10 rounded-xl bg-yellow-500 text-white flex items-center justify-center font-bold shadow-md shadow-yellow-200">
+                      <Trophy size={20} />
+                    </div>
+                    <div>
+                      <span className="text-[9px] font-black uppercase text-yellow-800 bg-yellow-100 px-1.5 py-0.2 rounded-md">Bảng Vàng</span>
+                      <h4 className="text-xs font-black text-slate-900 group-hover:text-yellow-600 transition-colors">Đấu Hạng Tuần</h4>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                </div>
+
+                <div 
+                  onClick={() => { playSound('click'); setView('cards_gacha'); }}
+                  className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-teal-500/15 border-2 border-emerald-400 hover:border-emerald-500 cursor-pointer transition-all active:scale-95 shadow-sm flex items-center justify-between group"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-md shadow-emerald-200 text-base">
+                      {equippedCard ? equippedCard.badgeEmoji : '🎴'}
+                    </div>
+                    <div>
+                      <span className="text-[9px] font-black uppercase text-emerald-800 bg-emerald-100 px-1.5 py-0.2 rounded-md">
+                        {equippedCard ? `Buff +${equippedCard.perkValue}% XP` : 'Chưa có'}
+                      </span>
+                      <h4 className="text-xs font-black text-slate-900 truncate max-w-[90px] group-hover:text-emerald-600 transition-colors">
+                        {equippedCard ? equippedCard.title : 'Trang bị thẻ'}
+                      </h4>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                </div>
+              </div>
+
+              {/* DAILY DOPAMINE QUESTS TRACKER */}
+              <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-md space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-md shadow-orange-200">
+                      <Target size={16} />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-black text-slate-900">Săn Thưởng Nhiệm Vụ Hôm Nay</h4>
+                      <p className="text-[11px] text-slate-500">Hoàn thành để nhận Ngọc Tinh Thể mở rương SSR</p>
+                    </div>
+                  </div>
+
+                  <span className="text-xs font-black text-amber-600 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
+                    Cập nhật 00:00 mỗi ngày
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                  {[
+                    {
+                      id: 'quest_swipe',
+                      title: 'Lướt 10 từ thẻ Swipe Vocab',
+                      current: progress.totalSwipedWords || 0,
+                      target: 10,
+                      rewardXp: 30,
+                      rewardGems: 2,
+                      actionView: 'swipe_vocab'
+                    },
+                    {
+                      id: 'quest_combo',
+                      title: 'Đạt Combo x5 liên tiếp',
+                      current: progress.maxCombo || 0,
+                      target: 5,
+                      rewardXp: 40,
+                      rewardGems: 3,
+                      actionView: 'swipe_vocab'
+                    },
+                    {
+                      id: 'quest_coach',
+                      title: 'Hoàn thành phiên 15\' Daily Coach',
+                      current: (progress.todayMinutesSpent || 0) >= 15 ? 1 : 0,
+                      target: 1,
+                      rewardXp: 50,
+                      rewardGems: 5,
+                      actionView: 'daily_session'
+                    },
+                    {
+                      id: 'quest_streak',
+                      title: 'Duy trì chuỗi Streak hôm nay',
+                      current: (progress.streak || 0) > 0 ? 1 : 0,
+                      target: 1,
+                      rewardXp: 25,
+                      rewardGems: 1,
+                      actionView: 'home'
+                    }
+                  ].map(quest => {
+                    const isCompleted = quest.current >= quest.target;
+                    const isClaimed = (progress.completedQuests || []).includes(quest.id);
+
+                    const handleClaim = (e: React.MouseEvent) => {
+                      e.stopPropagation();
+                      if (!isCompleted || isClaimed) return;
+                      soundFx.playCoinShower(6);
+                      syncProgress({
+                        xp: (progress.xp || 0) + quest.rewardXp,
+                        gems: (progress.gems || 60) + quest.rewardGems,
+                        completedQuests: [...(progress.completedQuests || []), quest.id]
+                      });
+                    };
+
+                    return (
+                      <div 
+                        key={quest.id}
+                        className={`p-3 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                          isClaimed
+                            ? 'bg-slate-50 border-slate-200/60 opacity-60'
+                            : isCompleted
+                            ? 'bg-amber-50/60 border-amber-300 ring-1 ring-amber-300 shadow-sm'
+                            : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between mb-1">
+                            <h5 className="text-xs font-bold text-slate-800 truncate">{quest.title}</h5>
+                            <span className="text-[10px] font-black text-slate-500 font-mono">
+                              {Math.min(quest.current, quest.target)}/{quest.target}
+                            </span>
+                          </div>
+
+                          {/* Progress bar */}
+                          <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div 
+                              className={`h-full rounded-full transition-all ${
+                                isCompleted ? 'bg-emerald-500' : 'bg-indigo-600'
+                              }`}
+                              style={{ width: `${Math.min((quest.current / quest.target) * 100, 100)}%` }}
+                            />
+                          </div>
+
+                          <div className="flex items-center gap-2 mt-1 text-[10px] font-bold text-slate-500">
+                            <span className="text-amber-600">+{quest.rewardXp} XP</span>
+                            <span className="text-cyan-600">+{quest.rewardGems} Ngọc</span>
+                          </div>
+                        </div>
+
+                        {/* Claim or Go button */}
+                        {isClaimed ? (
+                          <span className="px-2.5 py-1 rounded-xl bg-slate-200 text-slate-500 font-black text-[10px]">
+                            Đã nhận
+                          </span>
+                        ) : isCompleted ? (
+                          <button
+                            onClick={handleClaim}
+                            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-600 hover:to-yellow-500 text-slate-950 font-black text-xs shadow-md shadow-amber-300/50 active:scale-95 transition-all"
+                          >
+                            Nhận
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => { playSound('click'); setView(quest.actionView as any); }}
+                            className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-indigo-600 font-bold text-xs active:scale-95 transition-all"
+                          >
+                            Làm
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* LIST HOLDER: CATEGORY SEGMENTED FILTER */}
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -958,7 +1222,7 @@ export default function App() {
                   </div>
 
                   <span className="text-xs font-bold text-slate-400 self-start sm:self-auto bg-slate-100 px-3 py-1 rounded-full">
-                    {homeCategory === 'all' ? '14 Chế Độ Toàn Diện' : 'Đang Lọc Theo Nhóm'}
+                    {homeCategory === 'all' ? '17 Chế Độ Toàn Diện' : 'Đang Lọc Theo Nhóm'}
                   </span>
                 </div>
 
@@ -966,6 +1230,7 @@ export default function App() {
                 <div className="bg-white/80 backdrop-blur-xl p-1.5 sm:p-2 rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-md flex items-center gap-1.5 sm:gap-2 overflow-x-auto">
                   {[
                     { id: 'all', label: '🌟 Tất Cả' },
+                    { id: 'dopamine', label: '⚡ Đấu Trường & Dopamine' },
                     { id: 'core', label: '🎯 Lộ Trình Cốt Lõi' },
                     { id: 'exam', label: '🏆 Luyện Thi & Giám Khảo AI' },
                     { id: 'neuro', label: '🧠 Não Bộ & Đọc Hiểu' },
@@ -990,6 +1255,77 @@ export default function App() {
 
                 {/* Cards Grid Filtered By Category */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {/* Category: DOPAMINE & ARENA */}
+                  {(homeCategory === 'all' || homeCategory === 'dopamine') && (
+                    <>
+                      {/* Card: TikTok Swipe Vocab Lab */}
+                      <div 
+                        onClick={() => setView('swipe_vocab')}
+                        className="p-5 bg-gradient-to-br from-amber-500/15 via-orange-500/10 to-yellow-500/20 rounded-3xl border-2 border-amber-400 hover:border-amber-500 hover:shadow-2xl hover:-translate-y-1 transition-all cursor-pointer group space-y-3 relative overflow-hidden"
+                      >
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center font-bold group-hover:scale-110 transition-transform shadow-lg shadow-amber-300">
+                          <Zap size={24} className="fill-white" />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-black text-amber-700 uppercase tracking-wider">Vuốt Thẻ Thần Tốc</span>
+                            <span className="text-[10px] bg-gradient-to-r from-amber-500 to-rose-500 text-white font-black px-2 py-0.5 rounded-full shadow-sm">Fever x2 XP</span>
+                          </div>
+                          <h4 className="font-black text-slate-900 text-base mt-1 group-hover:text-amber-600 transition-colors">
+                            TikTok Lướt Thẻ Não Bộ (Swipe Vocab)
+                          </h4>
+                          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                            Cơ chế vuốt siêu tốc 1 tay chuẩn mobile: Nghe phát âm native, xem ngữ cảnh, bung câu đố phản xạ 5s và bùng nổ trạng thái Cuồng Nộ Dopamine!
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Card: Gacha Mystery Chest */}
+                      <div 
+                        onClick={() => setView('cards_gacha')}
+                        className="p-5 bg-gradient-to-br from-purple-500/15 via-indigo-500/10 to-pink-500/20 rounded-3xl border-2 border-purple-400 hover:border-purple-500 hover:shadow-2xl hover:-translate-y-1 transition-all cursor-pointer group space-y-3 relative overflow-hidden"
+                      >
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center font-bold group-hover:scale-110 transition-transform shadow-lg shadow-purple-300">
+                          <Gift size={24} />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-black text-purple-700 uppercase tracking-wider">Thẻ Bài Độc Bản</span>
+                            <span className="text-[10px] bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black px-2 py-0.5 rounded-full shadow-sm">SSR 👑</span>
+                          </div>
+                          <h4 className="font-black text-slate-900 text-base mt-1 group-hover:text-purple-600 transition-colors">
+                            Rương Báu Tri Thức & Album Thẻ SSR
+                          </h4>
+                          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                            Mở rương bí ẩn thu thập 20 thẻ thành ngữ & cụm từ độc bản (SSR, SR, R). Trang bị thẻ để nhận buff tăng 25% XP vĩnh viễn và khiên bảo vệ Streak!
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Card: Diamond Rank League */}
+                      <div 
+                        onClick={() => setView('leaderboard')}
+                        className="p-5 bg-gradient-to-br from-yellow-500/15 via-amber-500/10 to-orange-500/20 rounded-3xl border-2 border-yellow-400 hover:border-yellow-500 hover:shadow-2xl hover:-translate-y-1 transition-all cursor-pointer group space-y-3 relative overflow-hidden"
+                      >
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-yellow-400 to-amber-500 text-slate-950 flex items-center justify-center font-bold group-hover:scale-110 transition-transform shadow-lg shadow-yellow-300">
+                          <Trophy size={24} />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-black text-yellow-800 uppercase tracking-wider">Đấu Hạng Tuần</span>
+                            <span className="text-[10px] bg-amber-400 text-slate-950 font-black px-2 py-0.5 rounded-full shadow-sm">Top 3 Thăng Hạng</span>
+                          </div>
+                          <h4 className="font-black text-slate-900 text-base mt-1 group-hover:text-yellow-600 transition-colors">
+                            Đấu Hạng Kim Cương & Bảng Vàng
+                          </h4>
+                          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                            Tranh tài cùng 15 người học cùng bảng đấu. Vươn lên top 3 để thăng hạng Đồng → Bạc → Vàng → Bạch Kim → Kim Cương và săn thưởng Ngọc Tinh Thể!
+                          </p>
+                        </div>
+                      </div>
+                    </>
+                  )}
+
                   {/* Category: CORE */}
                   {(homeCategory === 'all' || homeCategory === 'core') && (
                     <>
@@ -2159,8 +2495,55 @@ export default function App() {
               />
             </motion.div>
           )}
+
+          {/* DOPAMINE MECHANIC 1: TIKTOK SWIPE VOCAB LAB */}
+          {view === 'swipe_vocab' && (
+            <motion.div key="swipe_vocab" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+              <SwipeVocabLab
+                onBack={() => setView('home')}
+                progress={progress}
+                onUpdateProgress={syncProgress}
+                onEquipCardBoost={equippedCardBoost}
+              />
+            </motion.div>
+          )}
+
+          {/* DOPAMINE MECHANIC 2: MYSTERY GACHA CHEST & SSR CARDS */}
+          {view === 'cards_gacha' && (
+            <motion.div key="cards_gacha" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+              <GachaChestCollection
+                onBack={() => setView('home')}
+                progress={progress}
+                onUpdateProgress={syncProgress}
+              />
+            </motion.div>
+          )}
+
+          {/* DOPAMINE MECHANIC 3: DIAMOND RANK LEAGUE & RIVALS */}
+          {view === 'leaderboard' && (
+            <motion.div key="leaderboard" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+              <DiamondRankLeague
+                onBack={() => setView('home')}
+                progress={progress}
+                username={user?.username || 'Bạn'}
+                onNavigateToStudy={() => setView('swipe_vocab')}
+              />
+            </motion.div>
+          )}
         </AnimatePresence>
       </main>
+
+      {/* MOBILE BOTTOM APP BAR & FEATURE DRAWER */}
+      {user && view !== 'auth' && (
+        <MobileBottomNav
+          currentView={view}
+          onSelectView={(v) => { playSound('click'); setView(v); }}
+          gemsCount={progress.gems ?? 60}
+          streakCount={progress.streak ?? 0}
+          hasFreeSpin={(progress.freeSpinsAvailable || 0) > 0}
+          isVip={progress.isVip}
+        />
+      )}
 
       {/* Skip Modal */}
       <AnimatePresence>
@@ -2209,6 +2592,9 @@ export default function App() {
         featureTitle={paywallFeature.title}
         featureDesc={paywallFeature.desc}
       />
+
+      {/* PWA 1-CLICK MOBILE INSTALLATION BANNER */}
+      <InstallAppBanner />
     </div>
   );
 }

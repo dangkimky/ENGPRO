@@ -191,6 +191,38 @@ export interface SrsWordItem {
   state: 'new' | 'learning' | 'review' | 'mastered';
 }
 
+export type CardRarity = 'SSR' | 'SR' | 'R' | 'N';
+
+export interface CollectibleCard {
+  id: string;
+  title: string;
+  vietnamese: string;
+  rarity: CardRarity;
+  ipa: string;
+  example: string;
+  exampleVi: string;
+  perkDesc: string;
+  perkType: 'xp_boost' | 'streak_shield' | 'combo_bonus' | 'fever_duration';
+  perkValue: number;
+  category: 'Idioms' | 'Collocations' | 'VSTEP High-Band' | 'Mindset';
+  badgeEmoji: string;
+  gradient: string;
+}
+
+export type RankTier = 'Bronze' | 'Silver' | 'Gold' | 'Platinum' | 'Diamond';
+
+export interface LeaderboardEntry {
+  id: string;
+  username: string;
+  avatarUrl: string;
+  xp: number;
+  tier: RankTier;
+  streak: number;
+  isCurrentUser?: boolean;
+  equippedCardTitle?: string;
+  rankDelta?: number; // +1, -2, 0
+}
+
 export interface DailyQuest {
   id: string;
   title: string;
@@ -242,6 +274,13 @@ export interface UserProgress {
   streakFreezeCount?: number;
   welcomeGiftClaimed?: boolean;
   vipDiscountVoucher?: number;
+  gems?: number;
+  unlockedCards?: string[];
+  equippedCardId?: string;
+  rankTier?: RankTier;
+  weeklyLeagueXp?: number;
+  totalSwipedWords?: number;
+  maxCombo?: number;
 }
 
 export interface AuthResponse {
@@ -266,7 +305,14 @@ export const INITIAL_PROGRESS: UserProgress = {
   isVip: false,
   freeSpinsAvailable: 1,
   streakFreezeCount: 1,
-  welcomeGiftClaimed: false
+  welcomeGiftClaimed: false,
+  gems: 60, // Bonus starter gems so user can immediately open a Mystery Chest!
+  unlockedCards: ['card_r_piece_of_cake'],
+  equippedCardId: 'card_r_piece_of_cake',
+  rankTier: 'Gold',
+  weeklyLeagueXp: 350,
+  totalSwipedWords: 0,
+  maxCombo: 0
 };
 
 
