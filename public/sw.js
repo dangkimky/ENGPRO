@@ -35,6 +35,9 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
+  // Only handle same-origin requests (avoid intercepting or caching Firebase, external APIs, and audio streams)
+  if (url.origin !== self.location.origin) return;
+
   // Network-first for dynamic API routes, cache-first for static assets
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(

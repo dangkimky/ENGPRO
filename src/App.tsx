@@ -385,16 +385,41 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  const syncProgress = async (newProgressOrPartial: Partial<UserProgress>) => {
-    setProgress(prev => {
-      const merged: UserProgress = { ...prev, ...newProgressOrPartial };
-      if (auth.currentUser) {
-        const userDocRef = doc(db, 'users', auth.currentUser.uid);
-        updateDoc(userDocRef, { progress: merged }).catch(err => console.error(err));
-      }
-      return merged;
-    });
+  const progressSaveTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+
+  const syncToFirestore = async (latestProgress: UserProgress) => {
+    if (!auth.currentUser) return;
+    try {
+      const userDocRef = doc(db, 'users', auth.currentUser.uid);
+      await updateDoc(userDocRef, { progress: latestProgress });
+    } catch (err) {
+      console.error('Lỗi đồng bộ Firebase:', err);
+    }
   };
+
+  const syncProgress = (newProgressOrPartial: Partial<UserProgress>) => {
+    setProgress(prev => ({ ...prev, ...newProgressOrPartial }));
+  };
+
+  // Debounced auto-save to Firestore (1.2s delay after user activity ceases)
+  // Completely prevents any circular re-render loops or memory leaks!
+  useEffect(() => {
+    if (!user || view === 'auth' || !auth.currentUser) return;
+
+    if (progressSaveTimerRef.current) {
+      clearTimeout(progressSaveTimerRef.current);
+    }
+
+    progressSaveTimerRef.current = setTimeout(() => {
+      syncToFirestore(progress);
+    }, 1200);
+
+    return () => {
+      if (progressSaveTimerRef.current) {
+        clearTimeout(progressSaveTimerRef.current);
+      }
+    };
+  }, [progress, user, view]);
 
   const formatAuthError = (err: any): string => {
     const code = err?.code || '';
@@ -508,23 +533,14 @@ export default function App() {
       playSound('click');
       
       if (progress.learnedWords.includes(id)) {
-        const newProgress = {
-          ...progress,
+        syncProgress({
           learnedWords: progress.learnedWords.filter(wid => wid !== id)
-        };
-        setProgress(newProgress);
-        syncProgress(newProgress);
+        });
       }
     } catch (err) {
       console.error(err);
     }
   };
-
-  useEffect(() => {
-    if (user && view !== 'auth') {
-      syncProgress(progress);
-    }
-  }, [progress]);
 
   const speak = (text: string) => {
     const utterance = new SpeechSynthesisUtterance(text);
