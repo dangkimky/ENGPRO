@@ -21,8 +21,12 @@ import {
   Sparkles,
   AlertCircle,
   Mic,
-  GraduationCap
+  GraduationCap,
+  ShieldCheck,
+  Calendar,
+  FileCheck2
 } from 'lucide-react';
+import { LearningTrack } from '../types';
 import { soundFx } from '../utils/soundFx';
 
 export type AppView = 
@@ -49,11 +53,17 @@ export type AppView =
   | 'commercial_store'
   | 'swipe_vocab'
   | 'cards_gacha'
-  | 'leaderboard';
+  | 'leaderboard'
+  | 'toeic_part_trainer'
+  | 'toeic_exam'
+  | 'toeic_diagnostic'
+  | 'toeic_readiness'
+  | 'toeic_planner';
 
 interface MobileBottomNavProps {
   currentView: AppView;
   onSelectView: (view: AppView) => void;
+  activeTrack?: LearningTrack;
   gemsCount?: number;
   streakCount?: number;
   hasFreeSpin?: boolean;
@@ -63,6 +73,7 @@ interface MobileBottomNavProps {
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   currentView,
   onSelectView,
+  activeTrack = 'toeic',
   gemsCount = 0,
   streakCount = 0,
   hasFreeSpin = false,
@@ -76,29 +87,48 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     setIsMoreMenuOpen(false);
   };
 
-  const navItems: { id: AppView; label: string; icon: React.ReactNode; badge?: string }[] = [
-    { id: 'home', label: 'Trang Chủ', icon: <Home size={20} /> },
-    { id: 'swipe_vocab', label: 'Lướt Thẻ', icon: <Zap size={20} className="fill-amber-400" />, badge: 'HOT' },
-    { id: 'daily_session', label: '15\' Coach', icon: <Flame size={20} className="fill-orange-500 text-orange-500" /> },
-    { id: 'leaderboard', label: 'Đấu Hạng', icon: <Trophy size={20} className="text-yellow-500" /> },
-    { id: 'cards_gacha', label: 'Rương Báu', icon: <Gift size={20} className="text-purple-500" />, badge: gemsCount >= 30 ? '!' : undefined }
-  ];
+  const navItems: { id: AppView; label: string; icon: React.ReactNode; badge?: string }[] =
+    activeTrack === 'toeic'
+      ? [
+          { id: 'home', label: 'Lộ Trình', icon: <Home size={20} /> },
+          { id: 'toeic_part_trainer', label: 'Luyện Part', icon: <Zap size={20} className="fill-amber-400 text-amber-500" />, badge: 'L&R' },
+          { id: 'toeic_exam', label: 'Thi Thử', icon: <FileCheck2 size={20} className="text-indigo-500" /> },
+          { id: 'toeic_readiness', label: 'Đầu Ra', icon: <ShieldCheck size={20} className="text-emerald-500" /> },
+          { id: 'leaderboard', label: 'Đấu Hạng', icon: <Trophy size={20} className="text-yellow-500" /> }
+        ]
+      : [
+          { id: 'home', label: 'Trang Chủ', icon: <Home size={20} /> },
+          { id: 'swipe_vocab', label: 'Lướt Thẻ', icon: <Zap size={20} className="fill-amber-400" />, badge: 'HOT' },
+          { id: 'daily_session', label: '15\' Coach', icon: <Flame size={20} className="fill-orange-500 text-orange-500" /> },
+          { id: 'leaderboard', label: 'Đấu Hạng', icon: <Trophy size={20} className="text-yellow-500" /> },
+          { id: 'cards_gacha', label: 'Rương Báu', icon: <Gift size={20} className="text-purple-500" />, badge: gemsCount >= 30 ? '!' : undefined }
+        ];
 
   const allFeatures: { category: string; items: { id: AppView; label: string; icon: React.ReactNode; tag?: string }[] }[] = [
     {
-      category: 'Lộ Trình Cốt Lõi',
+      category: 'Hệ TOEIC Listening & Reading (0 → 990)',
       items: [
+        { id: 'toeic_part_trainer', label: 'Luyện Part 1–7 & Part 5 Sniper 15s', icon: <Zap size={18} className="text-amber-500" />, tag: 'L&R' },
+        { id: 'toeic_exam', label: 'Phòng Thi Thử TOEIC CBT (10–990)', icon: <FileCheck2 size={18} className="text-indigo-600" />, tag: 'ETS' },
+        { id: 'toeic_diagnostic', label: 'Đo Trình Độ TOEIC Thích Ứng 15\'', icon: <Target size={18} className="text-emerald-500" /> },
+        { id: 'toeic_readiness', label: 'Cổng Kiểm Định Chuẩn Đầu Ra (4 Gates)', icon: <ShieldCheck size={18} className="text-emerald-600" />, tag: 'Cam kết' },
+        { id: 'toeic_planner', label: 'Kế Hoạch Học & Lịch Trình 30/60/90 Ngày', icon: <Calendar size={18} className="text-purple-600" /> }
+      ]
+    },
+    {
+      category: 'Lộ Trình Nền Tảng & Từ Vựng',
+      items: [
+        { id: 'swipe_vocab', label: 'TikTok Lướt Thẻ Não Bộ 5s (TOEIC + Cốt lõi)', icon: <Zap size={18} className="text-amber-500" />, tag: 'Dopamine' },
         { id: 'daily_session', label: 'Phiên học 15 phút Daily Coach', icon: <Flame size={18} className="text-orange-500" /> },
-        { id: 'swipe_vocab', label: 'TikTok Lướt Thẻ Não Bộ 5s', icon: <Zap size={18} className="text-amber-500" />, tag: 'Dopamine' },
-        { id: 'placement_test', label: 'Placement Test 10 Phút & Radar', icon: <Target size={18} className="text-emerald-500" /> },
+        { id: 'placement_test', label: 'Placement Test CEFR & Radar Chart', icon: <Target size={18} className="text-emerald-500" /> },
         { id: 'active_vocab', label: 'Thử Thách Từ Vựng Chủ Động', icon: <Sparkles size={18} className="text-purple-500" /> }
       ]
     },
     {
-      category: 'Luyện Thi & Giám Khảo AI',
+      category: 'Hệ VSTEP & Giao Tiếp AI',
       items: [
+        { id: 'vstep_exam', label: 'Thi Thử VSTEP CBT Chuẩn Bộ GD&ĐT', icon: <GraduationCap size={18} className="text-amber-500" /> },
         { id: 'live_speaking_1on1', label: 'Gọi Thoại 1:1 Giám Khảo AI', icon: <PhoneCall size={18} className="text-rose-500" />, tag: 'Live Call' },
-        { id: 'vstep_exam', label: 'Thi Thử VSTEP CBT Chuẩn Format', icon: <GraduationCap size={18} className="text-amber-500" /> },
         { id: 'speaking_lab', label: 'Phòng Luyện Nói VSTEP AI', icon: <Mic size={18} className="text-rose-400" /> },
         { id: 'writing_lab', label: 'Xưởng Luyện Viết VSTEP AI', icon: <PenTool size={18} className="text-blue-500" /> },
         { id: 'dictation', label: 'Chép Chính Tả (Dictation Lab)', icon: <Headphones size={18} className="text-cyan-500" /> },
@@ -112,7 +142,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         { id: 'cards_gacha', label: 'Rương Báu & Bộ Thẻ Bài SSR', icon: <Gift size={18} className="text-purple-500" /> },
         { id: 'neuro_hub', label: 'Đấu Trường Phản Xạ 60s & Pomodoro', icon: <Zap size={18} className="text-amber-400" /> },
         { id: 'stories_reader', label: 'Thư Viện Truyện Song Ngữ', icon: <BookOpen size={18} className="text-indigo-500" /> },
-        { id: 'weakness_notebook', label: 'Sổ Tay Điểm Yếu Thông Minh', icon: <AlertCircle size={18} className="text-rose-500" /> }
+        { id: 'weakness_notebook', label: 'Sổ Tay Bẫy TOEIC & Điểm Yếu', icon: <AlertCircle size={18} className="text-rose-500" /> }
       ]
     },
     {
@@ -202,7 +232,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                   </div>
                   <div>
                     <h3 className="font-black text-slate-900 text-sm">Kho Tính Năng Toàn Diện</h3>
-                    <p className="text-[11px] text-slate-500">16 Chế độ học tập & Luyện thi VSTEP</p>
+                    <p className="text-[11px] text-slate-500">TOEIC L&R (0–990) • VSTEP B1–C1 • Dopamine Arena</p>
                   </div>
                 </div>
 

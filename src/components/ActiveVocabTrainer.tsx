@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { Word } from '../data/vocabulary';
 import { evaluateSentenceAI } from '../services/aiService';
+import { triggerConfetti } from '../utils/confetti';
 
 export interface ActiveVocabTrainerProps {
   words: (Word & { sentenceIndex?: number })[];
@@ -35,75 +36,6 @@ export interface ActiveVocabTrainerProps {
 }
 
 type StageType = 'explore' | 'missing_letters' | 'scramble' | 'context_cloze' | 'sentence_ai';
-
-// Canvas Confetti Generator
-function triggerConfetti(canvas: HTMLCanvasElement | null) {
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-
-  const particles: {
-    x: number;
-    y: number;
-    vx: number;
-    vy: number;
-    color: string;
-    size: number;
-    rotation: number;
-    vrot: number;
-    alpha: number;
-  }[] = [];
-
-  const colors = ['#6366f1', '#a855f7', '#ec4899', '#10b981', '#f59e0b', '#3b82f6'];
-
-  for (let i = 0; i < 90; i++) {
-    particles.push({
-      x: canvas.width / 2 + (Math.random() - 0.5) * 300,
-      y: canvas.height / 3 + (Math.random() - 0.5) * 100,
-      vx: (Math.random() - 0.5) * 14,
-      vy: Math.random() * -12 - 4,
-      color: colors[Math.floor(Math.random() * colors.length)],
-      size: Math.random() * 8 + 4,
-      rotation: Math.random() * 360,
-      vrot: (Math.random() - 0.5) * 10,
-      alpha: 1,
-    });
-  }
-
-  let animationId: number;
-  const render = () => {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    let alive = false;
-
-    particles.forEach(p => {
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vy += 0.35; // gravity
-      p.rotation += p.vrot;
-      p.alpha -= 0.008;
-
-      if (p.alpha > 0) {
-        alive = true;
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate((p.rotation * Math.PI) / 180);
-        ctx.fillStyle = p.color;
-        ctx.globalAlpha = Math.max(0, p.alpha);
-        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.7);
-        ctx.restore();
-      }
-    });
-
-    if (alive) {
-      animationId = requestAnimationFrame(render);
-    }
-  };
-
-  render();
-}
 
 export function ActiveVocabTrainer({
   words,

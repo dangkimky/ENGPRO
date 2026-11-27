@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { 
   Trophy, 
@@ -14,6 +14,8 @@ import {
   Award,
   ArrowRight
 } from 'lucide-react';
+import { collection, doc, getDocs, limit, orderBy, query, setDoc } from 'firebase/firestore';
+import { auth, db } from '../firebase';
 import { LeaderboardEntry, RankTier, UserProgress } from '../types';
 import { INITIAL_LEADERBOARD_ENTRIES, RANK_TIERS_CONFIG } from '../data/leaderboardData';
 import { COLLECTIBLE_CARDS } from '../data/cardsData';
@@ -37,6 +39,58 @@ export const DiamondRankLeague: React.FC<DiamondRankLeagueProps> = ({
 
   const userWeeklyXp = progress.weeklyLeagueXp || 420;
   const equippedCard = COLLECTIBLE_CARDS.find(c => c.id === progress.equippedCardId);
+  const [liveRemoteEntries, setLiveRemoteEntries] = useState<LeaderboardEntry[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const syncAndFetchCohort = async () => {
+      try {
+        if (auth.currentUser) {
+          const myDoc = doc(db, 'leaderboard_weekly', auth.currentUser.uid);
+          await setDoc(
+            myDoc,
+            {
+              username: username || 'Học viên',
+              xp: userWeeklyXp,
+              tier: currentTier,
+              streak: progress.streak || 1,
+              equippedCardTitle: equippedCard?.title || '',
+              updatedAt: Date.now()
+            },
+            { merge: true }
+          );
+        }
+
+        const q = query(collection(db, 'leaderboard_weekly'), orderBy('xp', 'desc'), limit(20));
+        const snap = await getDocs(q);
+        if (!active) return;
+
+        const fetched: LeaderboardEntry[] = [];
+        snap.forEach(d => {
+          if (auth.currentUser && d.id === auth.currentUser.uid) return;
+          const data = d.data() as any;
+          fetched.push({
+            id: d.id,
+            username: data.username || 'Học viên ẩn danh',
+            avatarUrl: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(d.id)}`,
+            xp: Number(data.xp || 0),
+            tier: (data.tier as RankTier) || 'Gold',
+            streak: Number(data.streak || 0),
+            equippedCardTitle: data.equippedCardTitle || undefined,
+            rankDelta: 0
+          });
+        });
+        setLiveRemoteEntries(fetched);
+      } catch {
+        // Offline / Firestore rule fallback uses INITIAL_LEADERBOARD_ENTRIES cleanly
+      }
+    };
+
+    syncAndFetchCohort();
+    return () => {
+      active = false;
+    };
+  }, [userWeeklyXp, currentTier, username]);
 
   // Construct current leaderboard with the current user inserted and dynamically sorted
   const currentUserEntry: LeaderboardEntry = {
@@ -51,8 +105,9 @@ export const DiamondRankLeague: React.FC<DiamondRankLeagueProps> = ({
     rankDelta: 2
   };
 
-  // Combine and sort by XP descending
-  const combinedEntries = [...INITIAL_LEADERBOARD_ENTRIES, currentUserEntry].sort((a, b) => b.xp - a.xp);
+  // Merge live Firestore users with baseline cohort peers so league always feels active
+  const peerPool = [...liveRemoteEntries, ...INITIAL_LEADERBOARD_ENTRIES].slice(0, 14);
+  const combinedEntries = [...peerPool, currentUserEntry].sort((a, b) => b.xp - a.xp);
 
   const currentUserRank = combinedEntries.findIndex(e => e.isCurrentUser) + 1;
 

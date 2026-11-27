@@ -41,7 +41,10 @@ import {
   Layers,
   Lock,
   Unlock,
-  Gem
+  Gem,
+  Calendar,
+  ShieldCheck,
+  BarChart3
 } from 'lucide-react';
 import { AIChatRoom } from './components/AIChatRoom';
 import { WritingStudio } from './components/WritingStudio';
@@ -63,10 +66,37 @@ import { GachaChestCollection } from './components/GachaChestCollection';
 import { DiamondRankLeague } from './components/DiamondRankLeague';
 import { MobileBottomNav, AppView } from './components/MobileBottomNav';
 import { InstallAppBanner } from './components/InstallAppBanner';
+import { OnboardingGoalModal } from './components/OnboardingGoalModal';
+import { ToeicRoadmapView } from './components/ToeicRoadmapView';
+import { ToeicPartTrainer } from './components/ToeicPartTrainer';
+import { ToeicDiagnosticTest } from './components/ToeicDiagnosticTest';
+import { ToeicExamRoom } from './components/ToeicExamRoom';
+import { ReadinessGateDashboard } from './components/ReadinessGateDashboard';
+import { ToeicStudyPlanner } from './components/ToeicStudyPlanner';
+import { evaluateToeicReadiness } from './utils/readinessGate';
+import { recommendTierFromScore } from './data/toeicScoreTable';
+import { toeicVocabulary } from './data/toeicVocabulary';
 import { soundFx } from './utils/soundFx';
 import { COLLECTIBLE_CARDS } from './data/cardsData';
 import { vocabulary as staticVocabulary, topics, Word } from './data/vocabulary';
-import { UserProgress, INITIAL_PROGRESS, evaluateLevel, User, UserSettings, DEFAULT_SETTINGS, WeaknessItem, PlacementResult, SrsWordItem } from './types';
+import {
+  UserProgress,
+  INITIAL_PROGRESS,
+  evaluateLevel,
+  User,
+  UserSettings,
+  DEFAULT_SETTINGS,
+  WeaknessItem,
+  PlacementResult,
+  SrsWordItem,
+  LearningTrack,
+  ToeicDiagnosticResult,
+  ToeicExamHistoryItem,
+  ToeicPartNumber,
+  ToeicStudyPlanConfig,
+  ToeicTargetScore,
+  ToeicTierLevel
+} from './types';
 import { calculateNextSrsState } from './utils/srsEngine';
 import { auth, db } from './firebase';
 import { 
@@ -115,12 +145,39 @@ export default function App() {
     title: 'Mở Khóa Giám Khảo AI Live 1:1',
     desc: 'Nâng cấp gói VIP để đàm thoại không giới hạn cùng 4 Giám khảo AI bản xứ và nhận phân tích chấm điểm chi tiết.'
   });
-  const [homeCategory, setHomeCategory] = useState<'all' | 'dopamine' | 'core' | 'exam' | 'neuro' | 'vip'>('all');
+  const [homeCategory, setHomeCategory] = useState<'all' | 'toeic' | 'dopamine' | 'core' | 'exam' | 'neuro' | 'vip'>('all');
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [trainerLaunchConfig, setTrainerLaunchConfig] = useState<{
+    part?: ToeicPartNumber | 'all';
+    tier?: ToeicTierLevel;
+    mode?: 'drill' | 'sniper' | 'boss';
+    nodeId?: string;
+  }>({});
+  const [swipeLaunchConfig, setSwipeLaunchConfig] = useState<{
+    tier?: ToeicTierLevel;
+    nodeId?: string;
+  }>({});
 
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<number>(1);
   const [progress, setProgress] = useState<UserProgress>(INITIAL_PROGRESS);
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
+
+  const isDarkTheme = useMemo(() => {
+    const hex = (settings.theme.backgroundColor || '#ffffff').replace('#', '');
+    if (hex.length !== 6) return false;
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return luminance < 0.5;
+  }, [settings.theme.backgroundColor]);
+
+  const toeicVocabIds = useMemo(() => toeicVocabulary.map(v => v.id), []);
+  const toeicReadiness = useMemo(
+    () => evaluateToeicReadiness(progress, toeicVocabIds),
+    [progress, toeicVocabIds]
+  );
 
   // Equipped Collectible Card & Perks
   const equippedCard = useMemo(() => {
@@ -213,11 +270,28 @@ export default function App() {
 
   const [newWord, setNewWord] = useState({ word: '', meaning: '', type: 'noun', topic: 'Custom', ipa: '' });
 
-  const addXP = (amount: number) => {
-    setProgress(prev => ({
+  const withTodayActivity = (prev: UserProgress): UserProgress => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const existingDates = prev.activityDates || [];
+    const updatedDates = existingDates.includes(todayIso) ? existingDates : [...existingDates, todayIso];
+    const shouldIncrementStreak = prev.lastActiveDate !== todayIso;
+    return {
       ...prev,
-      xp: (prev.xp || 0) + amount
-    }));
+      lastActiveDate: todayIso,
+      activityDates: updatedDates,
+      streak: shouldIncrementStreak ? (prev.streak || 0) + 1 : prev.streak
+    };
+  };
+
+  const addXP = (amount: number) => {
+    setProgress(prev => {
+      const withAct = withTodayActivity(prev);
+      return {
+        ...withAct,
+        xp: (withAct.xp || 0) + amount,
+        weeklyLeagueXp: (withAct.weeklyLeagueXp || 0) + amount
+      };
+    });
   };
 
   const handleAddWeakness = (weakness: WeaknessItem) => {
@@ -354,10 +428,21 @@ export default function App() {
         
         if (userDoc.exists()) {
           const userData = userDoc.data() as User;
+          const mergedProgress: UserProgress = {
+            ...INITIAL_PROGRESS,
+            ...userData.progress,
+            toeicPartStats: { ...(userData.progress?.toeicPartStats || {}) },
+            toeicHistory: userData.progress?.toeicHistory || [],
+            completedRoadmapNodes: userData.progress?.completedRoadmapNodes || [],
+            activityDates: userData.progress?.activityDates || []
+          };
           setUser(userData);
-          setProgress(userData.progress);
+          setProgress(mergedProgress);
           if (userData.settings) {
             setSettings(userData.settings);
+          }
+          if (!mergedProgress.onboardingCompleted) {
+            setIsOnboardingOpen(true);
           }
         } else {
           // Create new user profile
@@ -371,6 +456,7 @@ export default function App() {
           setUser(newUser);
           setProgress(INITIAL_PROGRESS);
           setSettings(DEFAULT_SETTINGS);
+          setIsOnboardingOpen(true);
         }
         setView('home');
       } else {
@@ -398,7 +484,95 @@ export default function App() {
   };
 
   const syncProgress = (newProgressOrPartial: Partial<UserProgress>) => {
-    setProgress(prev => ({ ...prev, ...newProgressOrPartial }));
+    setProgress(prev => {
+      const merged = { ...prev, ...newProgressOrPartial };
+      return withTodayActivity(merged);
+    });
+  };
+
+  const handleOnboardingComplete = (choice: {
+    track: LearningTrack;
+    toeicTargetScore?: ToeicTargetScore;
+    dailyGoalMins: number;
+    launchDiagnostic: boolean;
+  }) => {
+    setIsOnboardingOpen(false);
+    playSound('finish');
+    syncProgress({
+      activeTrack: choice.track,
+      toeicTargetScore: choice.toeicTargetScore || progress.toeicTargetScore || 600,
+      dailyGoalMins: choice.dailyGoalMins,
+      onboardingCompleted: true
+    });
+    if (choice.launchDiagnostic && choice.track === 'toeic') {
+      setView('toeic_diagnostic');
+    } else if (choice.launchDiagnostic && choice.track === 'vstep') {
+      setView('placement_test');
+    } else {
+      setView('home');
+    }
+  };
+
+  const handleToeicDiagnosticComplete = (result: ToeicDiagnosticResult) => {
+    const recommended = recommendTierFromScore(result.estimatedScore);
+    playSound('finish');
+    syncProgress({
+      toeicDiagnostic: result,
+      toeicTier: recommended,
+      onboardingCompleted: true,
+      xp: (progress.xp || 0) + 150,
+      weeklyLeagueXp: (progress.weeklyLeagueXp || 0) + 150
+    });
+    setView('toeic_readiness');
+  };
+
+  const handleToeicExamSave = (
+    result: ToeicExamHistoryItem,
+    partStatsUpdate: UserProgress['toeicPartStats']
+  ) => {
+    const earnedXp = 100 + Math.round(result.totalScore / 15);
+    const prevTier = progress.toeicTier || 1;
+    const promotedTier = Math.max(prevTier, recommendTierFromScore(result.totalScore)) as ToeicTierLevel;
+    playSound('finish');
+    syncProgress({
+      toeicHistory: [result, ...(progress.toeicHistory || [])].slice(0, 30),
+      toeicPartStats: partStatsUpdate,
+      toeicTier: promotedTier,
+      xp: (progress.xp || 0) + earnedXp,
+      weeklyLeagueXp: (progress.weeklyLeagueXp || 0) + earnedXp,
+      todayMinutesSpent: (progress.todayMinutesSpent || 0) + Math.max(5, Math.round(result.readingTimeSpentSec / 60))
+    });
+  };
+
+  const handleVstepExamSave = (vstepRes: any) => {
+    syncProgress({
+      vstepHistory: [vstepRes, ...(progress.vstepHistory || [])].slice(0, 20),
+      xp: (progress.xp || 0) + 120,
+      weeklyLeagueXp: (progress.weeklyLeagueXp || 0) + 120
+    });
+  };
+
+  const handleSaveStudyPlan = (plan: ToeicStudyPlanConfig) => {
+    playSound('correct');
+    syncProgress({
+      toeicStudyPlan: plan,
+      toeicTargetScore: plan.targetScore,
+      dailyGoalMins: plan.dailyMinutes
+    });
+  };
+
+  const handleToeicRoute = (targetView: string, focusPart?: ToeicPartNumber) => {
+    playSound('click');
+    if (targetView === 'toeic_part_trainer') {
+      setTrainerLaunchConfig({
+        part: focusPart || 'all',
+        tier: progress.toeicTier || 1,
+        mode: focusPart === 5 ? 'sniper' : 'drill'
+      });
+    } else if (targetView === 'swipe_vocab') {
+      setSwipeLaunchConfig({ tier: progress.toeicTier || 1 });
+    }
+    setView(targetView as AppView);
   };
 
   // Debounced auto-save to Firestore (1.2s delay after user activity ceases)
@@ -742,13 +916,32 @@ export default function App() {
                   </span>
                 )}
               </div>
-              <p className="text-[10px] text-indigo-600 font-bold hidden sm:block">AI English Coach & VSTEP B1-B2-C1</p>
+              <p className="text-[10px] text-indigo-600 font-bold hidden sm:block">
+                {(progress.activeTrack || 'toeic') === 'toeic'
+                  ? 'TOEIC L&R 0→990 • Multi-Accent Coach'
+                  : 'AI English Coach & VSTEP B1-B2-C1'}
+              </p>
             </div>
           </div>
           
           <nav className="flex items-center gap-1.5 sm:gap-2">
             {user && (
               <>
+                {/* Goal / Track Quick Button */}
+                <button
+                  onClick={() => { playSound('click'); setIsOnboardingOpen(true); }}
+                  className="hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-black text-[11px] border border-indigo-200 transition-all active:scale-95"
+                  title="Đổi mục tiêu điểm số & lộ trình học"
+                >
+                  <Target size={13} className="text-indigo-600" />
+                  <span>
+                    {(progress.activeTrack || 'toeic') === 'toeic'
+                      ? `${progress.toeicTargetScore || 600}+`
+                      : progress.activeTrack === 'vstep'
+                      ? 'VSTEP'
+                      : 'Core'}
+                  </span>
+                </button>
                 {/* Gems Counter Badge */}
                 <div 
                   onClick={() => { playSound('click'); setView('cards_gacha'); }}
@@ -817,13 +1010,39 @@ export default function App() {
 
                 <div className="w-px h-6 bg-slate-200 mx-0.5 hidden sm:block" />
 
-                <button onClick={() => { playSound('click'); setView('profile'); }} className={`p-2 rounded-xl transition-colors ${view === 'profile' ? 'bg-indigo-50 text-indigo-600' : 'hover:bg-slate-100 text-slate-600'}`} title="Hồ sơ cá nhân">
+                <button
+                  onClick={() => { playSound('click'); setView('profile'); }}
+                  className={`p-2 rounded-xl transition-colors ${
+                    view === 'profile'
+                      ? 'bg-indigo-600 text-white'
+                      : isDarkTheme
+                      ? 'hover:bg-white/10 text-slate-200'
+                      : 'hover:bg-slate-100 text-slate-600'
+                  }`}
+                  title="Hồ sơ cá nhân"
+                >
                   <UserIcon size={18} />
                 </button>
-                <button onClick={() => { playSound('click'); setView('settings'); }} className={`p-2 rounded-xl transition-colors hidden sm:block ${view === 'settings' ? 'bg-indigo-50 text-indigo-600' : 'hover:bg-slate-100 text-slate-600'}`} title="Cài đặt">
+                <button
+                  onClick={() => { playSound('click'); setView('settings'); }}
+                  className={`p-2 rounded-xl transition-colors hidden sm:block ${
+                    view === 'settings'
+                      ? 'bg-indigo-600 text-white'
+                      : isDarkTheme
+                      ? 'hover:bg-white/10 text-slate-200'
+                      : 'hover:bg-slate-100 text-slate-600'
+                  }`}
+                  title="Cài đặt"
+                >
                   <Settings size={18} />
                 </button>
-                <button onClick={() => { playSound('click'); logout(); }} className="p-2 rounded-xl transition-colors hover:bg-red-50 text-red-600 hidden sm:block" title="Đăng xuất">
+                <button
+                  onClick={() => { playSound('click'); logout(); }}
+                  className={`p-2 rounded-xl transition-colors hidden sm:block ${
+                    isDarkTheme ? 'hover:bg-red-500/20 text-red-400' : 'hover:bg-red-50 text-red-600'
+                  }`}
+                  title="Đăng xuất"
+                >
                   <LogOut size={18} />
                 </button>
               </>
@@ -923,103 +1142,253 @@ export default function App() {
               exit={{ opacity: 0, y: -20 }}
               className="space-y-8"
             >
-              {/* Hero Banner */}
-              <div className="bg-gradient-to-r from-indigo-950 via-slate-900 to-purple-950 rounded-3xl p-6 sm:p-8 text-white shadow-2xl relative overflow-hidden border border-indigo-500/20">
-                <div className="relative z-10 max-w-3xl space-y-4">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 bg-indigo-500/20 backdrop-blur-md rounded-full text-xs font-bold text-indigo-300 border border-indigo-500/30">
-                    <Sparkles size={14} className="text-yellow-400 animate-pulse" />
-                    <span>AI ENGLISH COACH • HỌC ĐÚNG ĐIỂM YẾU, NHỚ LÂU, NÓI ĐƯỢC</span>
-                  </div>
-
-                  <h2 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
-                    Chinh Phục 4 Kỹ Năng & Chứng Chỉ VSTEP B1-B2-C1
-                  </h2>
-                  <p className="text-slate-300 text-xs sm:text-sm leading-relaxed">
-                    Vòng lặp Micro-learning 15 phút khép kín kết hợp Truy hồi chủ động (Retrieval Practice), Sổ tay điểm yếu (Weakness Engine) và mô phỏng thi máy tính CBT chuẩn Bộ GD&ĐT với AI Groq siêu tốc.
-                  </p>
-
-                  {/* Learner Quick Metrics Bar */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 py-1">
-                    <div className="p-2.5 rounded-2xl bg-white/5 border border-white/10 text-center">
-                      <div className="flex items-center justify-center gap-1 text-amber-400 font-black text-lg">
-                        <Flame size={18} className="fill-amber-400" />
-                        <span>{progress.streak || 0} ngày</span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 font-bold uppercase">Chuỗi Streak</p>
-                    </div>
-
-                    <div className="p-2.5 rounded-2xl bg-white/5 border border-white/10 text-center">
-                      <div className="flex items-center justify-center gap-1 text-yellow-400 font-black text-lg">
-                        <Zap size={18} className="fill-yellow-400" />
-                        <span>{progress.xp || 0} XP</span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 font-bold uppercase">Kinh nghiệm</p>
-                    </div>
-
-                    <div className="p-2.5 rounded-2xl bg-white/5 border border-white/10 text-center">
-                      <div className="text-indigo-400 font-black text-lg">
-                        {progress.placementResult?.cefrLevel || stats.level.split(' ')[0]}
-                      </div>
-                      <p className="text-[10px] text-slate-400 font-bold uppercase">Trình độ CEFR</p>
-                    </div>
-
-                    <div className="p-2.5 rounded-2xl bg-white/5 border border-white/10 text-center">
-                      <div className="text-rose-400 font-black text-lg">
-                        {(progress.weaknesses || []).filter(w => !w.mastered).length} điểm
-                      </div>
-                      <p className="text-[10px] text-slate-400 font-bold uppercase">Sổ điểm yếu</p>
-                    </div>
-                  </div>
-                  
-                  {/* Action CTAs */}
-                  <div className="flex flex-wrap gap-3 pt-2">
-                    <button 
-                      onClick={() => setView('daily_session')}
-                      className="bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 px-6 py-3 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all shadow-xl shadow-amber-500/20 hover:scale-[1.02]"
-                    >
-                      <Flame size={18} className="fill-slate-950" />
-                      <span>Bắt đầu phiên 15' AI Coach (+50 XP)</span>
-                    </button>
-                    <button 
-                      onClick={() => setView('placement_test')}
-                      className="bg-white/10 hover:bg-white/20 text-white px-5 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-2 transition-all border border-white/20"
-                    >
-                      <Target size={18} className="text-emerald-400" />
-                      Test đầu vào & Radar Chart
-                    </button>
-                    <button 
-                      onClick={() => setView('weakness_notebook')}
-                      className="bg-white/10 hover:bg-white/20 text-white px-4 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-1.5 transition-all border border-white/20"
-                    >
-                      <AlertCircle size={16} className="text-rose-400" />
-                      Sổ điểm yếu
-                    </button>
-                    <button 
-                      onClick={() => setView('stories_reader')}
-                      className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white px-5 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-2 transition-all shadow-xl shadow-purple-500/20"
-                    >
-                      <BookOpen size={18} className="text-yellow-300" />
-                      <span>Truyện Song Ngữ</span>
-                    </button>
-                    <button 
-                      onClick={() => setView('neuro_hub')}
-                      className="bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-white px-5 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-2 transition-all shadow-xl shadow-amber-500/20"
-                    >
-                      <Zap size={18} className="text-yellow-200 fill-yellow-200" />
-                      <span>Neuro Hub 60s</span>
-                    </button>
-                    <button 
-                      onClick={startReview}
-                      className="bg-white/10 hover:bg-white/20 text-white px-4 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-1.5 transition-all border border-white/20"
-                    >
-                      <RotateCcw size={16} />
-                      Ôn từ vựng
-                    </button>
-                  </div>
+              {/* Dual-Track Switcher & Goal Banner */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white/95 backdrop-blur-md p-2 sm:p-2.5 rounded-2xl border border-slate-200 shadow-sm text-slate-900">
+                <div className="flex items-center gap-1.5 overflow-x-auto">
+                  {(
+                    [
+                      { id: 'toeic', label: '🎯 TOEIC L&R (0→990)' },
+                      { id: 'vstep', label: '🎓 VSTEP B1–C1' },
+                      { id: 'general', label: '🗣️ Từ Vựng & Giao Tiếp' }
+                    ] as const
+                  ).map(t => {
+                    const isActive = (progress.activeTrack || 'toeic') === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        onClick={() => {
+                          playSound('click');
+                          syncProgress({ activeTrack: t.id, onboardingCompleted: true });
+                        }}
+                        className={`px-3 sm:px-4 py-2 rounded-xl font-black text-xs whitespace-nowrap transition-all ${
+                          isActive
+                            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="absolute top-0 right-0 w-96 h-96 bg-purple-500/20 rounded-full -mr-20 -mt-20 blur-3xl pointer-events-none" />
-                <div className="absolute bottom-0 right-1/4 w-80 h-80 bg-indigo-500/20 rounded-full -mb-20 blur-3xl pointer-events-none" />
+
+                <button
+                  onClick={() => { playSound('click'); setIsOnboardingOpen(true); }}
+                  className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-black text-xs flex items-center gap-1.5 transition-all active:scale-95"
+                >
+                  <Target size={14} className="text-amber-600" />
+                  <span>Đổi Mục Tiêu ({progress.toeicTargetScore || 600}+)</span>
+                </button>
               </div>
+
+              {(progress.activeTrack || 'toeic') === 'toeic' ? (
+                /* TOEIC L&R COMMAND HERO */
+                <div className="bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-2xl relative overflow-hidden border border-indigo-500/30">
+                  <div className="relative z-10 max-w-4xl space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-2 px-3 py-1 bg-indigo-500/20 backdrop-blur-md rounded-full text-xs font-bold text-indigo-200 border border-indigo-400/30">
+                        <Headphones size={14} className="text-cyan-300" />
+                        <span>TOEIC L&R COMMAND CENTER • MULTI-ACCENT US/UK/AU/CA</span>
+                      </div>
+                      <button
+                        onClick={() => { playSound('click'); setView('toeic_readiness'); }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/30 text-xs font-black transition-all"
+                      >
+                        <ShieldCheck size={14} className="text-emerald-300" />
+                        <span>Độ Sẵn Sàng Đầu Ra: {toeicReadiness.overallReadinessPct}% ({toeicReadiness.passedGatesCount}/4 cổng)</span>
+                      </button>
+                    </div>
+
+                    <div>
+                      <h2 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
+                        Chinh Phục Mục Tiêu {progress.toeicTargetScore || 600}+ TOEIC Listening & Reading
+                      </h2>
+                      <p className="text-slate-300 text-xs sm:text-sm leading-relaxed mt-2">
+                        Lộ trình nâng cấp 5 cấp bậc từ Nền tảng 350+ đến Đỉnh cao 990 • Sniper Part 5 trong 15s • Boss Battle bảo vệ tim • Thi thử CBT Split-Pane chấm chuẩn thang ETS (10–990) và Kiểm Định Cổng Đầu Ra.
+                      </p>
+                    </div>
+
+                    {/* TOEIC Quick Telemetry Bar */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-center">
+                        <div className="text-amber-400 font-black text-lg">
+                          Cấp {progress.toeicTier || 1} / 5
+                        </div>
+                        <p className="text-[10px] text-slate-400 font-bold uppercase">Bậc Lộ Trình</p>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-center">
+                        <div className="text-cyan-300 font-black text-lg">
+                          {progress.toeicHistory && progress.toeicHistory.length > 0
+                            ? `${progress.toeicHistory[0].totalScore}/990`
+                            : progress.toeicDiagnostic
+                            ? `~${progress.toeicDiagnostic.estimatedScore}`
+                            : 'Chưa đo'}
+                        </div>
+                        <p className="text-[10px] text-slate-400 font-bold uppercase">Điểm Hiện Tại</p>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-center">
+                        <div className="text-emerald-400 font-black text-lg">
+                          {toeicReadiness.overallReadinessPct}%
+                        </div>
+                        <p className="text-[10px] text-slate-400 font-bold uppercase">Readiness Gate</p>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-center">
+                        <div className="text-rose-400 font-black text-lg">
+                          {progress.sniperBestCombo || 0}x Blitz
+                        </div>
+                        <p className="text-[10px] text-slate-400 font-bold uppercase">Kỷ Lục Sniper</p>
+                      </div>
+                    </div>
+
+                    {/* TOEIC Action CTAs */}
+                    <div className="flex flex-wrap gap-2.5 pt-1">
+                      <button
+                        onClick={() => {
+                          playSound('click');
+                          setTrainerLaunchConfig({ part: 5, tier: progress.toeicTier || 1, mode: 'sniper' });
+                          setView('toeic_part_trainer');
+                        }}
+                        className="bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 px-5 py-3 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all shadow-xl shadow-amber-500/20 active:scale-95"
+                      >
+                        <Zap size={17} className="fill-slate-950" />
+                        <span>Bắn Tỉa Part 5 (15s Blitz)</span>
+                      </button>
+
+                      <button
+                        onClick={() => { playSound('click'); setView('toeic_diagnostic'); }}
+                        className="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-3 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all shadow-lg active:scale-95"
+                      >
+                        <BarChart3 size={17} />
+                        <span>Đo Trình Độ (15')</span>
+                      </button>
+
+                      <button
+                        onClick={() => { playSound('click'); setView('toeic_exam'); }}
+                        className="bg-white/10 hover:bg-white/20 text-white px-4 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-2 transition-all border border-white/20"
+                      >
+                        <Award size={17} className="text-amber-300" />
+                        <span>Phòng Thi Thử CBT</span>
+                      </button>
+
+                      <button
+                        onClick={() => { playSound('click'); setView('toeic_readiness'); }}
+                        className="bg-white/10 hover:bg-white/20 text-white px-4 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-2 transition-all border border-white/20"
+                      >
+                        <ShieldCheck size={17} className="text-emerald-400" />
+                        <span>Kiểm Định Đầu Ra</span>
+                      </button>
+
+                      <button
+                        onClick={() => { playSound('click'); setView('toeic_planner'); }}
+                        className="bg-white/10 hover:bg-white/20 text-white px-4 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-2 transition-all border border-white/20"
+                      >
+                        <Calendar size={17} className="text-cyan-300" />
+                        <span>Kế Hoạch 30–90 Ngày</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/15 rounded-full -mr-20 -mt-20 blur-3xl pointer-events-none" />
+                  <div className="absolute bottom-0 right-1/4 w-80 h-80 bg-indigo-500/20 rounded-full -mb-20 blur-3xl pointer-events-none" />
+                </div>
+              ) : (
+                /* VSTEP / GENERAL Hero Banner */
+                <div className="bg-gradient-to-r from-indigo-950 via-slate-900 to-purple-950 rounded-3xl p-6 sm:p-8 text-white shadow-2xl relative overflow-hidden border border-indigo-500/20">
+                  <div className="relative z-10 max-w-3xl space-y-4">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 bg-indigo-500/20 backdrop-blur-md rounded-full text-xs font-bold text-indigo-300 border border-indigo-500/30">
+                      <Sparkles size={14} className="text-yellow-400 animate-pulse" />
+                      <span>AI ENGLISH COACH • HỌC ĐÚNG ĐIỂM YẾU, NHỚ LÂU, NÓI ĐƯỢC</span>
+                    </div>
+
+                    <h2 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
+                      Chinh Phục 4 Kỹ Năng & Chứng Chỉ VSTEP B1-B2-C1
+                    </h2>
+                    <p className="text-slate-300 text-xs sm:text-sm leading-relaxed">
+                      Vòng lặp Micro-learning 15 phút khép kín kết hợp Truy hồi chủ động (Retrieval Practice), Sổ tay điểm yếu (Weakness Engine) và mô phỏng thi máy tính CBT chuẩn Bộ GD&ĐT với AI Groq siêu tốc.
+                    </p>
+
+                    {/* Learner Quick Metrics Bar */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 py-1">
+                      <div className="p-2.5 rounded-2xl bg-white/5 border border-white/10 text-center">
+                        <div className="flex items-center justify-center gap-1 text-amber-400 font-black text-lg">
+                          <Flame size={18} className="fill-amber-400" />
+                          <span>{progress.streak || 0} ngày</span>
+                        </div>
+                        <p className="text-[10px] text-slate-400 font-bold uppercase">Chuỗi Streak</p>
+                      </div>
+
+                      <div className="p-2.5 rounded-2xl bg-white/5 border border-white/10 text-center">
+                        <div className="flex items-center justify-center gap-1 text-yellow-400 font-black text-lg">
+                          <Zap size={18} className="fill-yellow-400" />
+                          <span>{progress.xp || 0} XP</span>
+                        </div>
+                        <p className="text-[10px] text-slate-400 font-bold uppercase">Kinh nghiệm</p>
+                      </div>
+
+                      <div className="p-2.5 rounded-2xl bg-white/5 border border-white/10 text-center">
+                        <div className="text-indigo-400 font-black text-lg">
+                          {progress.placementResult?.cefrLevel || stats.level.split(' ')[0]}
+                        </div>
+                        <p className="text-[10px] text-slate-400 font-bold uppercase">Trình độ CEFR</p>
+                      </div>
+
+                      <div className="p-2.5 rounded-2xl bg-white/5 border border-white/10 text-center">
+                        <div className="text-rose-400 font-black text-lg">
+                          {(progress.weaknesses || []).filter(w => !w.mastered).length} điểm
+                        </div>
+                        <p className="text-[10px] text-slate-400 font-bold uppercase">Sổ điểm yếu</p>
+                      </div>
+                    </div>
+                    
+                    {/* Action CTAs */}
+                    <div className="flex flex-wrap gap-3 pt-2">
+                      <button 
+                        onClick={() => setView('daily_session')}
+                        className="bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 px-6 py-3 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all shadow-xl shadow-amber-500/20 hover:scale-[1.02]"
+                      >
+                        <Flame size={18} className="fill-slate-950" />
+                        <span>Bắt đầu phiên 15' AI Coach (+50 XP)</span>
+                      </button>
+                      <button 
+                        onClick={() => setView('placement_test')}
+                        className="bg-white/10 hover:bg-white/20 text-white px-5 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-2 transition-all border border-white/20"
+                      >
+                        <Target size={18} className="text-emerald-400" />
+                        Test đầu vào & Radar Chart
+                      </button>
+                      <button 
+                        onClick={() => setView('weakness_notebook')}
+                        className="bg-white/10 hover:bg-white/20 text-white px-4 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-1.5 transition-all border border-white/20"
+                      >
+                        <AlertCircle size={16} className="text-rose-400" />
+                        Sổ điểm yếu
+                      </button>
+                      <button 
+                        onClick={() => setView('stories_reader')}
+                        className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white px-5 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-2 transition-all shadow-xl shadow-purple-500/20"
+                      >
+                        <BookOpen size={18} className="text-yellow-300" />
+                        <span>Truyện Song Ngữ</span>
+                      </button>
+                      <button 
+                        onClick={() => setView('neuro_hub')}
+                        className="bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-white px-5 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-2 transition-all shadow-xl shadow-amber-500/20"
+                      >
+                        <Zap size={18} className="text-yellow-200 fill-yellow-200" />
+                        <span>Neuro Hub 60s</span>
+                      </button>
+                      <button 
+                        onClick={startReview}
+                        className="bg-white/10 hover:bg-white/20 text-white px-4 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-1.5 transition-all border border-white/20"
+                      >
+                        <RotateCcw size={16} />
+                        Ôn từ vựng
+                      </button>
+                    </div>
+                  </div>
+                  <div className="absolute top-0 right-0 w-96 h-96 bg-purple-500/20 rounded-full -mr-20 -mt-20 blur-3xl pointer-events-none" />
+                  <div className="absolute bottom-0 right-1/4 w-80 h-80 bg-indigo-500/20 rounded-full -mb-20 blur-3xl pointer-events-none" />
+                </div>
+              )}
 
               {/* DOPAMINE QUICK LAUNCH BAR */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -1224,30 +1593,48 @@ export default function App() {
                 </div>
               </div>
 
+              {/* TOEIC 5-TIER WINDING SKILL ROADMAP (Active in TOEIC Track) */}
+              {(progress.activeTrack || 'toeic') === 'toeic' && (
+                <ToeicRoadmapView
+                  progress={progress}
+                  onStartPartDrill={(cfg) => {
+                    playSound('click');
+                    setTrainerLaunchConfig(cfg);
+                    setView('toeic_part_trainer');
+                  }}
+                  onStartVocabSwipe={(tier, nodeId) => {
+                    playSound('click');
+                    setSwipeLaunchConfig({ tier, nodeId });
+                    setView('swipe_vocab');
+                  }}
+                />
+              )}
+
               {/* LIST HOLDER: CATEGORY SEGMENTED FILTER */}
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
-                      <Layers size={22} className="text-indigo-600" />
+                    <h3 className={`text-xl font-black flex items-center gap-2 ${isDarkTheme ? 'text-white' : 'text-slate-800'}`}>
+                      <Layers size={22} className="text-indigo-500" />
                       Phân Hệ Tính Năng & Kho Luyện Tập ENGPRO
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className={`text-xs mt-0.5 ${isDarkTheme ? 'text-slate-300' : 'text-slate-500'}`}>
                       Chọn nhóm tính năng bằng thanh danh mục để học tập tập trung và khoa học nhất
                     </p>
                   </div>
 
-                  <span className="text-xs font-bold text-slate-400 self-start sm:self-auto bg-slate-100 px-3 py-1 rounded-full">
-                    {homeCategory === 'all' ? '17 Chế Độ Toàn Diện' : 'Đang Lọc Theo Nhóm'}
+                  <span className="text-xs font-bold text-slate-600 self-start sm:self-auto bg-slate-100 px-3 py-1 rounded-full">
+                    {homeCategory === 'all' ? '22 Chế Độ Toàn Diện' : 'Đang Lọc Theo Nhóm'}
                   </span>
                 </div>
 
                 {/* List Holder Tabs */}
-                <div className="bg-white/80 backdrop-blur-xl p-1.5 sm:p-2 rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-md flex items-center gap-1.5 sm:gap-2 overflow-x-auto">
+                <div className="bg-white/95 backdrop-blur-xl p-1.5 sm:p-2 rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-md flex items-center gap-1.5 sm:gap-2 overflow-x-auto">
                   {[
                     { id: 'all', label: '🌟 Tất Cả' },
+                    { id: 'toeic', label: '🎯 Hệ Sinh Thái TOEIC L&R' },
                     { id: 'dopamine', label: '⚡ Đấu Trường & Dopamine' },
-                    { id: 'core', label: '🎯 Lộ Trình Cốt Lõi' },
+                    { id: 'core', label: '🧭 Lộ Trình Cốt Lõi' },
                     { id: 'exam', label: '🏆 Luyện Thi & Giám Khảo AI' },
                     { id: 'neuro', label: '🧠 Não Bộ & Đọc Hiểu' },
                     { id: 'vip', label: '🎁 Cửa Hàng & Sự Kiện VIP' }
@@ -1271,6 +1658,124 @@ export default function App() {
 
                 {/* Cards Grid Filtered By Category */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {/* Category: TOEIC L&R ECOSYSTEM */}
+                  {(homeCategory === 'all' || homeCategory === 'toeic') && (
+                    <>
+                      {/* Card: TOEIC Part 1-7 Multi-Mode Trainer */}
+                      <div
+                        onClick={() => {
+                          playSound('click');
+                          setTrainerLaunchConfig({ part: 'all', tier: progress.toeicTier || 1, mode: 'drill' });
+                          setView('toeic_part_trainer');
+                        }}
+                        className="p-5 bg-gradient-to-br from-indigo-50/90 via-blue-50/80 to-cyan-50/90 rounded-3xl border-2 border-indigo-400 hover:border-indigo-600 hover:shadow-2xl hover:-translate-y-1 transition-all cursor-pointer group space-y-3"
+                      >
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-cyan-600 text-white flex items-center justify-center font-bold group-hover:scale-110 transition-transform shadow-lg shadow-indigo-200">
+                          <Headphones size={24} />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-black text-indigo-700 uppercase tracking-wider">Luyện Chuyên Sâu Part 1–7</span>
+                            <span className="text-[10px] bg-indigo-600 text-white font-black px-2 py-0.5 rounded-full">4 Giọng Nghe</span>
+                          </div>
+                          <h4 className="font-black text-slate-900 text-base mt-1 group-hover:text-indigo-600 transition-colors">
+                            Part 1–7 Trainer & Bắn Tỉa Sniper 15s
+                          </h4>
+                          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                            Luyện nghe đa giọng US/UK/AU/CA, đọc Split-Pane kèm Highlight dẫn chứng, đấu Boss 3 tim và săn tốc độ Part 5 dưới 5 giây/câu.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Card: TOEIC Diagnostic Assessment */}
+                      <div
+                        onClick={() => { playSound('click'); setView('toeic_diagnostic'); }}
+                        className="p-5 bg-white rounded-3xl border-2 border-cyan-300 hover:border-cyan-500 hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer group space-y-3"
+                      >
+                        <div className="w-12 h-12 rounded-2xl bg-cyan-50 text-cyan-600 flex items-center justify-center font-bold group-hover:scale-110 transition-transform">
+                          <BarChart3 size={24} />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-black text-cyan-700 uppercase tracking-wider">Đánh Giá Trình Độ 10–990</span>
+                            <span className="text-[10px] bg-cyan-100 text-cyan-800 font-black px-2 py-0.5 rounded-full">15 Phút</span>
+                          </div>
+                          <h4 className="font-black text-slate-900 text-base mt-1 group-hover:text-cyan-700 transition-colors">
+                            Đo Trình Độ TOEIC Diagnostic Test
+                          </h4>
+                          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                            18 câu quét toàn diện Part 1–7, ước lượng điểm ETS (±25), quy đổi CEFR, biểu đồ tốc độ và tự động xếp bậc lộ trình.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Card: TOEIC CBT Exam Room */}
+                      <div
+                        onClick={() => { playSound('click'); setView('toeic_exam'); }}
+                        className="p-5 bg-white rounded-3xl border-2 border-amber-300 hover:border-amber-500 hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer group space-y-3"
+                      >
+                        <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold group-hover:scale-110 transition-transform">
+                          <Award size={24} />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-black text-amber-700 uppercase tracking-wider">Thi Thử Chuẩn ETS</span>
+                            <span className="text-[10px] bg-amber-400 text-slate-950 font-black px-2 py-0.5 rounded-full">Thang 990</span>
+                          </div>
+                          <h4 className="font-black text-slate-900 text-base mt-1 group-hover:text-amber-700 transition-colors">
+                            Phòng Thi TOEIC CBT (Mini & Marathon)
+                          </h4>
+                          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                            Chế độ Strict khóa nghe 1 lượt, phiếu tô OMR, canh nhịp 10-8-55 cho Reading và biểu đồ tiến hóa điểm qua từng lần thi.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Card: Outcome Readiness Gate */}
+                      <div
+                        onClick={() => { playSound('click'); setView('toeic_readiness'); }}
+                        className="p-5 bg-gradient-to-br from-emerald-50/90 to-teal-50/80 rounded-3xl border-2 border-emerald-400 hover:border-emerald-600 hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer group space-y-3"
+                      >
+                        <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold group-hover:scale-110 transition-transform shadow-md shadow-emerald-200">
+                          <ShieldCheck size={24} />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-black text-emerald-700 uppercase tracking-wider">Đảm Bảo Đầu Ra</span>
+                            <span className="text-[10px] bg-emerald-600 text-white font-black px-2 py-0.5 rounded-full">{toeicReadiness.overallReadinessPct}% Ready</span>
+                          </div>
+                          <h4 className="font-black text-slate-900 text-base mt-1 group-hover:text-emerald-700 transition-colors">
+                            Cổng Kiểm Định Chuẩn Đầu Ra (Readiness Gate)
+                          </h4>
+                          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                            Kiểm tra 4 cổng bắt buộc (Thi CBT, Độ phủ Part 1–7, Từ vựng cốt lõi, Tốc độ Part 5) & tự động kê đơn vá lỗ hổng 1 chạm.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Card: TOEIC Strategic Study Planner */}
+                      <div
+                        onClick={() => { playSound('click'); setView('toeic_planner'); }}
+                        className="p-5 bg-white rounded-3xl border-2 border-violet-300 hover:border-violet-500 hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer group space-y-3"
+                      >
+                        <div className="w-12 h-12 rounded-2xl bg-violet-50 text-violet-600 flex items-center justify-center font-bold group-hover:scale-110 transition-transform">
+                          <Calendar size={24} />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-black text-violet-700 uppercase tracking-wider">Chiến Lược Học & Thi</span>
+                            <span className="text-[10px] bg-violet-100 text-violet-800 font-black px-2 py-0.5 rounded-full">30/45/60/90 Ngày</span>
+                          </div>
+                          <h4 className="font-black text-slate-900 text-base mt-1 group-hover:text-violet-700 transition-colors">
+                            Kế Hoạch Ôn Luyện & Chiến Thuật Phòng Thi
+                          </h4>
+                          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                            Lịch trình từng ngày tới ngày thi thật, Playbook chia giờ 10-8-55 phút và chiến lược hồi sức 7 ngày nước rút trước kỳ thi.
+                          </p>
+                        </div>
+                      </div>
+                    </>
+                  )}
                   {/* Category: DOPAMINE & ARENA */}
                   {(homeCategory === 'all' || homeCategory === 'dopamine') && (
                     <>
@@ -2141,16 +2646,87 @@ export default function App() {
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
-              className="space-y-8"
+              className="space-y-6"
             >
-              <div className="bg-white/10 backdrop-blur-md rounded-3xl p-8 border border-white/20">
-                <h2 className="text-2xl font-bold mb-6 flex items-center gap-2">
-                  <Palette size={24} /> Cài đặt giao diện
+              {/* Quick Theme Presets */}
+              <div className={`rounded-3xl p-6 sm:p-8 border shadow-sm ${
+                isDarkTheme
+                  ? 'bg-slate-900/90 border-slate-700 text-slate-100'
+                  : 'bg-white border-slate-200 text-slate-900'
+              }`}>
+                <h2 className="text-xl sm:text-2xl font-black mb-4 flex items-center gap-2">
+                  <Sparkles size={22} className="text-indigo-500" /> Giao Diện Tối Ưu Độ Tương Phản (1 Chạm)
                 </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+                  {[
+                    {
+                      name: '☀️ Daylight Crisp',
+                      desc: 'Sáng rõ ban ngày, tương phản cao',
+                      backgroundColor: '#f8fafc',
+                      backgroundGradient: 'linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%)',
+                      textColor: '#0f172a',
+                      profileStyle: 'modern' as const
+                    },
+                    {
+                      name: '🌙 Deep Slate Dark',
+                      desc: 'Bảo vệ mắt ban đêm, chống lóa',
+                      backgroundColor: '#0f172a',
+                      backgroundGradient: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%)',
+                      textColor: '#f8fafc',
+                      profileStyle: 'glass' as const
+                    },
+                    {
+                      name: '📜 Focus Sepia',
+                      desc: 'Nền giấy dịu mắt khi đọc Part 7',
+                      backgroundColor: '#fbf7ee',
+                      backgroundGradient: 'linear-gradient(135deg, #fbf7ee 0%, #f3ead6 100%)',
+                      textColor: '#292524',
+                      profileStyle: 'classic' as const
+                    }
+                  ].map(preset => {
+                    const isSelected = settings.theme.backgroundColor.toLowerCase() === preset.backgroundColor;
+                    return (
+                      <button
+                        key={preset.name}
+                        onClick={() => {
+                          playSound('click');
+                          const newSettings: UserSettings = {
+                            ...settings,
+                            theme: {
+                              ...settings.theme,
+                              backgroundColor: preset.backgroundColor,
+                              backgroundGradient: preset.backgroundGradient,
+                              textColor: preset.textColor,
+                              profileStyle: preset.profileStyle
+                            }
+                          };
+                          setSettings(newSettings);
+                          syncSettings(newSettings);
+                        }}
+                        className={`p-4 rounded-2xl border-2 text-left transition-all ${
+                          isSelected
+                            ? 'border-indigo-500 ring-2 ring-indigo-300'
+                            : isDarkTheme
+                            ? 'border-slate-700 hover:border-slate-500 bg-slate-800/70'
+                            : 'border-slate-200 hover:border-indigo-300 bg-slate-50'
+                        }`}
+                      >
+                        <div className="font-black text-sm">{preset.name}</div>
+                        <div className={`text-xs mt-1 ${isDarkTheme ? 'text-slate-300' : 'text-slate-500'}`}>
+                          {preset.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
+                  <Palette size={20} className="text-indigo-500" /> Tùy chỉnh thủ công
+                </h3>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="space-y-4">
-                    <label className="block font-bold">Màu chữ</label>
+                  <div className="space-y-2">
+                    <label className="block font-bold text-sm">Màu chữ</label>
                     <input 
                       type="color" 
                       value={settings.theme.textColor} 
@@ -2159,24 +2735,24 @@ export default function App() {
                         setSettings(newSettings);
                         syncSettings(newSettings);
                       }}
-                      className="w-full h-12 rounded-lg cursor-pointer"
+                      className="w-full h-12 rounded-xl border border-slate-300 cursor-pointer"
                     />
                   </div>
-                  <div className="space-y-4">
-                    <label className="block font-bold">Màu nền</label>
+                  <div className="space-y-2">
+                    <label className="block font-bold text-sm">Màu nền</label>
                     <input 
                       type="color" 
                       value={settings.theme.backgroundColor} 
                       onChange={(e) => {
-                        const newSettings = { ...settings, theme: { ...settings.theme, backgroundColor: e.target.value } };
+                        const newSettings = { ...settings, theme: { ...settings.theme, backgroundColor: e.target.value, backgroundGradient: '' } };
                         setSettings(newSettings);
                         syncSettings(newSettings);
                       }}
-                      className="w-full h-12 rounded-lg cursor-pointer"
+                      className="w-full h-12 rounded-xl border border-slate-300 cursor-pointer"
                     />
                   </div>
-                  <div className="space-y-4 md:col-span-2">
-                    <label className="block font-bold">Phong cách hồ sơ</label>
+                  <div className="space-y-2 md:col-span-2">
+                    <label className="block font-bold text-sm">Phong cách hồ sơ</label>
                     <div className="grid grid-cols-3 gap-3">
                       {(['modern', 'glass', 'classic'] as const).map(style => (
                         <button
@@ -2186,7 +2762,13 @@ export default function App() {
                             setSettings(newSettings);
                             syncSettings(newSettings);
                           }}
-                          className={`py-3 rounded-xl border-2 transition-all capitalize font-bold ${settings.theme.profileStyle === style ? 'border-indigo-500 bg-indigo-500/20' : 'border-white/10 hover:border-white/30'}`}
+                          className={`py-3 rounded-xl border-2 transition-all capitalize font-bold ${
+                            settings.theme.profileStyle === style
+                              ? 'border-indigo-500 bg-indigo-500/20 text-indigo-600'
+                              : isDarkTheme
+                              ? 'border-slate-700 hover:border-slate-500 text-slate-200'
+                              : 'border-slate-200 hover:border-indigo-300 text-slate-700'
+                          }`}
                         >
                           {style}
                         </button>
@@ -2196,15 +2778,21 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="bg-white/10 backdrop-blur-md rounded-3xl p-8 border border-white/20">
-                <h2 className="text-2xl font-bold mb-6 flex items-center gap-2">
-                  <Music size={24} /> Cài đặt âm thanh
+              <div className={`rounded-3xl p-6 sm:p-8 border shadow-sm ${
+                isDarkTheme
+                  ? 'bg-slate-900/90 border-slate-700 text-slate-100'
+                  : 'bg-white border-slate-200 text-slate-900'
+              }`}>
+                <h2 className="text-xl sm:text-2xl font-black mb-6 flex items-center gap-2">
+                  <Music size={22} className="text-indigo-500" /> Cài đặt âm thanh
                 </h2>
                 
-                <div className="space-y-6">
-                  <div className="flex items-center justify-between p-4 bg-white/5 rounded-2xl">
+                <div className="space-y-4">
+                  <div className={`flex items-center justify-between p-4 rounded-2xl border ${
+                    isDarkTheme ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'
+                  }`}>
                     <div className="flex items-center gap-3">
-                      <Volume2 size={20} />
+                      <Volume2 size={20} className="text-indigo-500" />
                       <span className="font-bold">Hiệu ứng âm thanh</span>
                     </div>
                     <button 
@@ -2213,15 +2801,17 @@ export default function App() {
                         setSettings(newSettings);
                         syncSettings(newSettings);
                       }}
-                      className={`w-14 h-8 rounded-full transition-colors relative ${settings.audio.soundEffectsEnabled ? 'bg-indigo-600' : 'bg-slate-700'}`}
+                      className={`w-14 h-8 rounded-full transition-colors relative ${settings.audio.soundEffectsEnabled ? 'bg-indigo-600' : 'bg-slate-400'}`}
                     >
-                      <div className={`absolute top-1 w-6 h-6 bg-white rounded-full transition-all ${settings.audio.soundEffectsEnabled ? 'left-7' : 'left-1'}`} />
+                      <div className={`absolute top-1 w-6 h-6 bg-white rounded-full transition-all shadow ${settings.audio.soundEffectsEnabled ? 'left-7' : 'left-1'}`} />
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between p-4 bg-white/5 rounded-2xl">
+                  <div className={`flex items-center justify-between p-4 rounded-2xl border ${
+                    isDarkTheme ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'
+                  }`}>
                     <div className="flex items-center gap-3">
-                      <Music size={20} />
+                      <Music size={20} className="text-indigo-500" />
                       <span className="font-bold">Nhạc nền</span>
                     </div>
                     <button 
@@ -2230,16 +2820,18 @@ export default function App() {
                         setSettings(newSettings);
                         syncSettings(newSettings);
                       }}
-                      className={`w-14 h-8 rounded-full transition-colors relative ${settings.audio.backgroundMusicEnabled ? 'bg-indigo-600' : 'bg-slate-700'}`}
+                      className={`w-14 h-8 rounded-full transition-colors relative ${settings.audio.backgroundMusicEnabled ? 'bg-indigo-600' : 'bg-slate-400'}`}
                     >
-                      <div className={`absolute top-1 w-6 h-6 bg-white rounded-full transition-all ${settings.audio.backgroundMusicEnabled ? 'left-7' : 'left-1'}`} />
+                      <div className={`absolute top-1 w-6 h-6 bg-white rounded-full transition-all shadow ${settings.audio.backgroundMusicEnabled ? 'left-7' : 'left-1'}`} />
                     </button>
                   </div>
 
-                  <div className="space-y-4 p-4 bg-white/5 rounded-2xl">
+                  <div className={`space-y-3 p-4 rounded-2xl border ${
+                    isDarkTheme ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'
+                  }`}>
                     <div className="flex items-center justify-between">
                       <span className="font-bold">Âm lượng</span>
-                      <span className="text-sm opacity-60">{Math.round(settings.audio.volume * 100)}%</span>
+                      <span className="text-sm font-bold opacity-75">{Math.round(settings.audio.volume * 100)}%</span>
                     </div>
                     <input 
                       type="range" 
@@ -2252,20 +2844,24 @@ export default function App() {
                         setSettings(newSettings);
                         syncSettings(newSettings);
                       }}
-                      className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                      className="w-full h-2 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-indigo-600"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="bg-white/10 backdrop-blur-md rounded-3xl p-8 border border-white/20">
-                <h2 className="text-2xl font-bold mb-6 flex items-center gap-2">
-                  <ImageIcon size={24} /> Tùy biến hồ sơ
+              <div className={`rounded-3xl p-6 sm:p-8 border shadow-sm ${
+                isDarkTheme
+                  ? 'bg-slate-900/90 border-slate-700 text-slate-100'
+                  : 'bg-white border-slate-200 text-slate-900'
+              }`}>
+                <h2 className="text-xl sm:text-2xl font-black mb-6 flex items-center gap-2">
+                  <ImageIcon size={22} className="text-indigo-500" /> Tùy biến hồ sơ
                 </h2>
                 
-                <div className="space-y-6">
+                <div className="space-y-5">
                   <div className="space-y-2">
-                    <label className="block text-sm font-bold opacity-60">URL Ảnh đại diện</label>
+                    <label className="block text-sm font-bold opacity-75">URL Ảnh đại diện</label>
                     <input 
                       type="text" 
                       value={settings.profile.avatarUrl}
@@ -2274,12 +2870,14 @@ export default function App() {
                         setSettings(newSettings);
                         syncSettings(newSettings);
                       }}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl p-4 outline-none focus:border-indigo-500 transition-colors"
+                      className={`w-full rounded-xl p-3.5 border outline-none focus:border-indigo-500 transition-colors ${
+                        isDarkTheme ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                      }`}
                       placeholder="https://..."
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="block text-sm font-bold opacity-60">URL Ảnh nền hồ sơ</label>
+                    <label className="block text-sm font-bold opacity-75">URL Ảnh nền hồ sơ</label>
                     <input 
                       type="text" 
                       value={settings.profile.profileBackgroundUrl}
@@ -2288,7 +2886,9 @@ export default function App() {
                         setSettings(newSettings);
                         syncSettings(newSettings);
                       }}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl p-4 outline-none focus:border-indigo-500 transition-colors"
+                      className={`w-full rounded-xl p-3.5 border outline-none focus:border-indigo-500 transition-colors ${
+                        isDarkTheme ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                      }`}
                       placeholder="https://..."
                     />
                   </div>
@@ -2353,7 +2953,7 @@ export default function App() {
 
           {view === 'vstep_exam' && (
             <motion.div key="vstep_exam" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-              <VstepExamRoom onBack={() => setView('home')} />
+              <VstepExamRoom onBack={() => setView('home')} onSaveResult={handleVstepExamSave} />
             </motion.div>
           )}
 
@@ -2512,6 +3112,64 @@ export default function App() {
             </motion.div>
           )}
 
+          {/* TOEIC L&R ECOSYSTEM VIEWS */}
+          {view === 'toeic_part_trainer' && (
+            <motion.div key="toeic_part_trainer" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+              <ToeicPartTrainer
+                onBack={() => setView('home')}
+                progress={progress}
+                initialPart={trainerLaunchConfig.part}
+                initialTier={trainerLaunchConfig.tier || progress.toeicTier || 1}
+                initialMode={trainerLaunchConfig.mode || 'drill'}
+                roadmapNodeId={trainerLaunchConfig.nodeId}
+                onUpdateProgress={syncProgress}
+                onAddWeakness={handleAddWeakness}
+              />
+            </motion.div>
+          )}
+
+          {view === 'toeic_diagnostic' && (
+            <motion.div key="toeic_diagnostic" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+              <ToeicDiagnosticTest
+                onBack={() => setView('home')}
+                onComplete={handleToeicDiagnosticComplete}
+              />
+            </motion.div>
+          )}
+
+          {view === 'toeic_exam' && (
+            <motion.div key="toeic_exam" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+              <ToeicExamRoom
+                onBack={() => setView('home')}
+                progress={progress}
+                onSaveExamResult={handleToeicExamSave}
+                onAddWeakness={handleAddWeakness}
+              />
+            </motion.div>
+          )}
+
+          {view === 'toeic_readiness' && (
+            <motion.div key="toeic_readiness" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+              <ReadinessGateDashboard
+                onBack={() => setView('home')}
+                progress={progress}
+                onChangeTarget={(score) => syncProgress({ toeicTargetScore: score })}
+                onRemediate={handleToeicRoute}
+              />
+            </motion.div>
+          )}
+
+          {view === 'toeic_planner' && (
+            <motion.div key="toeic_planner" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+              <ToeicStudyPlanner
+                onBack={() => setView('home')}
+                progress={progress}
+                onSavePlan={handleSaveStudyPlan}
+                onLaunchTask={handleToeicRoute}
+              />
+            </motion.div>
+          )}
+
           {/* DOPAMINE MECHANIC 1: TIKTOK SWIPE VOCAB LAB */}
           {view === 'swipe_vocab' && (
             <motion.div key="swipe_vocab" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
@@ -2520,6 +3178,8 @@ export default function App() {
                 progress={progress}
                 onUpdateProgress={syncProgress}
                 onEquipCardBoost={equippedCardBoost}
+                focusTier={swipeLaunchConfig.tier}
+                roadmapNodeId={swipeLaunchConfig.nodeId}
               />
             </motion.div>
           )}
@@ -2558,6 +3218,7 @@ export default function App() {
           streakCount={progress.streak ?? 0}
           hasFreeSpin={(progress.freeSpinsAvailable || 0) > 0}
           isVip={progress.isVip}
+          activeTrack={progress.activeTrack || 'toeic'}
         />
       )}
 
@@ -2607,6 +3268,17 @@ export default function App() {
         onOpenStore={() => setView('commercial_store')}
         featureTitle={paywallFeature.title}
         featureDesc={paywallFeature.desc}
+      />
+
+      {/* GOAL ONBOARDING MODAL */}
+      <OnboardingGoalModal
+        isOpen={Boolean(user && view !== 'auth' && isOnboardingOpen)}
+        initialTrack={progress.activeTrack || 'toeic'}
+        initialTarget={progress.toeicTargetScore || 600}
+        initialDailyMins={progress.dailyGoalMins || 30}
+        canClose={Boolean(progress.onboardingCompleted)}
+        onClose={() => setIsOnboardingOpen(false)}
+        onComplete={handleOnboardingComplete}
       />
 
       {/* PWA 1-CLICK MOBILE INSTALLATION BANNER */}

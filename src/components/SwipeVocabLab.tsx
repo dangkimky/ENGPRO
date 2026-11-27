@@ -15,7 +15,8 @@ import {
   Award
 } from 'lucide-react';
 import { Word, vocabulary } from '../data/vocabulary';
-import { UserProgress } from '../types';
+import { toeicVocabulary, ToeicVocabWord } from '../data/toeicVocabulary';
+import { ToeicTierLevel, UserProgress } from '../types';
 import { soundFx } from '../utils/soundFx';
 
 interface SwipeVocabLabProps {
@@ -23,16 +24,23 @@ interface SwipeVocabLabProps {
   progress: UserProgress;
   onUpdateProgress: (newProgress: Partial<UserProgress>) => void;
   onEquipCardBoost?: number;
+  focusTier?: ToeicTierLevel;
+  roadmapNodeId?: string;
 }
 
 export const SwipeVocabLab: React.FC<SwipeVocabLabProps> = ({
   onBack,
   progress,
   onUpdateProgress,
-  onEquipCardBoost = 0
+  onEquipCardBoost = 0,
+  focusTier,
+  roadmapNodeId
 }) => {
+  const [vocabSource, setVocabSource] = useState<'toeic' | 'general'>(
+    progress.activeTrack === 'toeic' || focusTier ? 'toeic' : 'general'
+  );
   // Vocabulary pool prioritized: unlearned first, then all
-  const [deck, setDeck] = useState<Word[]>([]);
+  const [deck, setDeck] = useState<(Word & Partial<ToeicVocabWord>)[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [combo, setCombo] = useState(0);
   const [maxComboSession, setMaxComboSession] = useState(0);
@@ -56,13 +64,21 @@ export const SwipeVocabLab: React.FC<SwipeVocabLabProps> = ({
   // Floating XP notifications
   const [floatingXp, setFloatingXp] = useState<{ id: number; text: string; x: number; y: number }[]>([]);
 
-  // Initialize deck with shuffled words
+  // Initialize deck based on selected source & optional TOEIC tier
   useEffect(() => {
-    const unlearned = vocabulary.filter(w => !progress.learnedWords.includes(w.id));
-    const pool = unlearned.length >= 20 ? unlearned : vocabulary;
+    const baseList: (Word & Partial<ToeicVocabWord>)[] =
+      vocabSource === 'toeic'
+        ? focusTier
+          ? toeicVocabulary.filter(w => w.tier <= focusTier)
+          : toeicVocabulary
+        : vocabulary;
+
+    const unlearned = baseList.filter(w => !progress.learnedWords.includes(w.id));
+    const pool = unlearned.length >= 8 ? unlearned : baseList;
     const shuffled = [...pool].sort(() => Math.random() - 0.5);
     setDeck(shuffled);
-  }, []);
+    setCurrentIndex(0);
+  }, [vocabSource, focusTier]);
 
   // Fever Mode Countdown
   useEffect(() => {
@@ -126,7 +142,8 @@ export const SwipeVocabLab: React.FC<SwipeVocabLabProps> = ({
 
   // Trigger Micro-Quiz
   const triggerMicroQuiz = (lastWord: Word) => {
-    const distractors = vocabulary
+    const distractorSource = vocabSource === 'toeic' ? toeicVocabulary : vocabulary;
+    const distractors = distractorSource
       .filter(w => w.id !== lastWord.id)
       .sort(() => Math.random() - 0.5)
       .slice(0, 3)
@@ -177,12 +194,18 @@ export const SwipeVocabLab: React.FC<SwipeVocabLabProps> = ({
         ? progress.learnedWords
         : [...progress.learnedWords, currentWord.id];
 
+      const updatedNodes =
+        roadmapNodeId && newSwipedTotal >= 6
+          ? Array.from(new Set([...(progress.completedRoadmapNodes || []), roadmapNodeId]))
+          : progress.completedRoadmapNodes;
+
       onUpdateProgress({
         learnedWords: updatedLearned,
         xp: (progress.xp || 0) + baseEarn,
         weeklyLeagueXp: (progress.weeklyLeagueXp || 0) + baseEarn,
         totalSwipedWords: (progress.totalSwipedWords || 0) + 1,
-        maxCombo: Math.max(progress.maxCombo || 0, nextCombo)
+        maxCombo: Math.max(progress.maxCombo || 0, nextCombo),
+        ...(updatedNodes ? { completedRoadmapNodes: updatedNodes } : {})
       });
     } else {
       // Review
@@ -329,6 +352,26 @@ export const SwipeVocabLab: React.FC<SwipeVocabLabProps> = ({
         ))}
       </div>
 
+      {/* Source Filter Switcher: TOEIC vs General */}
+      <div className="flex items-center justify-center gap-1.5 py-2">
+        <button
+          onClick={() => { soundFx.playTap(); setVocabSource('toeic'); }}
+          className={`px-3 py-1 rounded-xl text-[11px] font-black transition-all ${
+            vocabSource === 'toeic' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600'
+          }`}
+        >
+          🏢 Từ vựng TOEIC ETS ({toeicVocabulary.length})
+        </button>
+        <button
+          onClick={() => { soundFx.playTap(); setVocabSource('general'); }}
+          className={`px-3 py-1 rounded-xl text-[11px] font-black transition-all ${
+            vocabSource === 'general' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600'
+          }`}
+        >
+          🌍 Giao Tiếp Cốt Lõi
+        </button>
+      </div>
+
       {/* Main Content Area */}
       <div className="flex-1 flex items-center justify-center py-3 relative">
         <AnimatePresence mode="wait">
@@ -468,15 +511,27 @@ export const SwipeVocabLab: React.FC<SwipeVocabLabProps> = ({
 
               {/* Example Context & Sentence */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-1.5 my-2">
-                <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                  Ngữ cảnh thực tế
-                </span>
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                    Ngữ cảnh thực tế
+                  </span>
+                  {currentWord.toeicBand && (
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
+                      TOEIC {currentWord.toeicBand}+
+                    </span>
+                  )}
+                </div>
                 <p className="text-sm text-slate-800 font-medium leading-relaxed italic">
-                  "{currentWord.example}"
+                  "{currentWord.example || currentWord.sentences?.[0] || 'Practice this word in daily workplace context.'}"
                 </p>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  {currentWord.exampleVi}
+                  {currentWord.exampleVi || currentWord.translations?.[0] || currentWord.meaning}
                 </p>
+                {currentWord.paraphrases && currentWord.paraphrases.length > 0 && (
+                  <p className="text-[11px] font-bold text-emerald-700 pt-1">
+                    🔄 Paraphrase ETS: {currentWord.paraphrases.join(' • ')}
+                  </p>
+                )}
               </div>
 
               {/* Micro Helper */}

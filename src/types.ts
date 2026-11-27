@@ -234,6 +234,68 @@ export interface DailyQuest {
   category: 'session' | 'blitz' | 'stories' | 'weakness';
 }
 
+export type LearningTrack = 'toeic' | 'vstep' | 'general';
+export type ToeicTargetScore = 450 | 600 | 750 | 850 | 990;
+export type ToeicTierLevel = 1 | 2 | 3 | 4 | 5;
+export type ToeicPartNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type ToeicAccent = 'US' | 'UK' | 'AU' | 'CA';
+export type ToeicTrapType =
+  | 'word_form'
+  | 'homophone'
+  | 'tense_voice'
+  | 'paraphrase_miss'
+  | 'inference_error'
+  | 'preposition_conj'
+  | 'vocab_meaning'
+  | 'indirect_response';
+
+export interface ToeicPartPerformance {
+  attempted: number;
+  correct: number;
+  avgTimeSec: number;
+}
+
+export interface ToeicExamHistoryItem {
+  examId: string;
+  examTitle: string;
+  mode: 'mini' | 'full' | 'diagnostic';
+  strictMode: boolean;
+  date: number;
+  listeningRaw: number;
+  listeningTotal: number;
+  readingRaw: number;
+  readingTotal: number;
+  listeningScore: number; // 5-495
+  readingScore: number; // 5-495
+  totalScore: number; // 10-990
+  readingTimeSpentSec: number;
+  partBreakdown: Record<ToeicPartNumber, { correct: number; total: number; avgTimeSec: number }>;
+  trapCounts: Partial<Record<ToeicTrapType, number>>;
+}
+
+export interface ToeicDiagnosticResult {
+  estimatedScore: number; // 10-990
+  confidenceMargin: number; // e.g. ±25
+  listeningScore: number;
+  readingScore: number;
+  cefrEquivalent: 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
+  recommendedTier: ToeicTierLevel;
+  partAccuracy: Record<ToeicPartNumber, number>; // 0-100
+  avgSecPerQuestion: number;
+  bottlenecks: string[];
+  completedAt: number;
+}
+
+export interface ToeicStudyPlanConfig {
+  planId: 'crash_30' | 'foundation_45' | 'steady_60' | 'mastery_90' | 'custom';
+  planTitle: string;
+  targetScore: ToeicTargetScore;
+  examDateIso: string; // YYYY-MM-DD
+  dailyMinutes: number;
+  startedAt: number;
+  completedDayIndices: number[];
+}
+
 export interface UserProgress {
   learnedWords: number[]; // IDs of words learned
   knownWords: number[];   // IDs of words skipped (known)
@@ -260,6 +322,7 @@ export interface UserProgress {
   xp: number;
   streak: number;
   lastActiveDate?: string;
+  activityDates?: string[]; // YYYY-MM-DD list for 90-day streak heatmap
   weaknesses?: WeaknessItem[];
   placementResult?: PlacementResult;
   dailyGoalMins?: number;
@@ -281,6 +344,18 @@ export interface UserProgress {
   weeklyLeagueXp?: number;
   totalSwipedWords?: number;
   maxCombo?: number;
+  // TOEIC L&R Progression & Outcome Assurance
+  activeTrack?: LearningTrack;
+  onboardingCompleted?: boolean;
+  toeicTargetScore?: ToeicTargetScore;
+  toeicTier?: ToeicTierLevel;
+  completedRoadmapNodes?: string[];
+  toeicPartStats?: Partial<Record<ToeicPartNumber, ToeicPartPerformance>>;
+  toeicHistory?: ToeicExamHistoryItem[];
+  toeicDiagnostic?: ToeicDiagnosticResult;
+  toeicStudyPlan?: ToeicStudyPlanConfig;
+  sniperBestCombo?: number;
+  bossesDefeated?: number[];
 }
 
 export interface AuthResponse {
@@ -298,6 +373,7 @@ export const INITIAL_PROGRESS: UserProgress = {
   xp: 0,
   streak: 0,
   lastActiveDate: '',
+  activityDates: [],
   weaknesses: [],
   dailyGoalMins: 15,
   todayMinutesSpent: 0,
@@ -312,7 +388,16 @@ export const INITIAL_PROGRESS: UserProgress = {
   rankTier: 'Gold',
   weeklyLeagueXp: 350,
   totalSwipedWords: 0,
-  maxCombo: 0
+  maxCombo: 0,
+  activeTrack: 'toeic',
+  onboardingCompleted: false,
+  toeicTargetScore: 600,
+  toeicTier: 1,
+  completedRoadmapNodes: [],
+  toeicPartStats: {},
+  toeicHistory: [],
+  sniperBestCombo: 0,
+  bossesDefeated: []
 };
 
 

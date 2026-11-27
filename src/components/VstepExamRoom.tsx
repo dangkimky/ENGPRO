@@ -147,6 +147,15 @@ export const VstepExamRoom: React.FC<VstepExamRoomProps> = ({ onBack, onSaveResu
     setIsSubmitted(true);
     setIsTimerRunning(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    onSaveResult?.({
+      examId: exam.id,
+      examTitle: exam.title,
+      date: Date.now(),
+      readingScore,
+      listeningScore,
+      overallScore: overall.score,
+      cefrLevel: overall.cefr
+    });
   };
 
   // Score Calculation

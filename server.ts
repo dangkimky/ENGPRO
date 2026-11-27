@@ -322,6 +322,42 @@ Output JSON:
     }
   });
 
+  // 5. AI TOEIC L&R Trap & Paraphrase Explainer Endpoint
+  app.post("/api/ai/toeic-explain", async (req, res) => {
+    try {
+      const { part = 5, question, options, correctAnswer, userAnswer, context = "" } = req.body;
+
+      const systemPrompt = `You are a master TOEIC Listening & Reading tutor (ETS 990 specialist).
+Explain a TOEIC Part ${part} question concisely and practically in Vietnamese.
+Output valid JSON matching this schema:
+{
+  "whyCorrect": "Giải thích súc tích tại sao đáp án đúng chính xác, trích dẫn manh mối ngữ cảnh",
+  "distractorAnalysis": "Phân tích bẫy của các đáp án sai (bẫy đồng âm, từ loại, paraphrase...)",
+  "rule3Seconds": "Quy tắc nhận diện đáp án trong 3 giây khi đi thi thật",
+  "paraphraseMap": "Cặp từ đồng nghĩa bị biến hình (nếu có)",
+  "testTip": "Mẹo phân bổ thời gian cho Part ${part}"
+}`;
+
+      const userContent = `Context/Audio Script:\n${context}\n\nQuestion: ${question}\nOptions: ${JSON.stringify(options)}\nCorrect Answer: ${correctAnswer}\nUser's Answer: ${userAnswer || "None"}`;
+
+      const raw = await callGroq([
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userContent }
+      ], 0.3, true);
+
+      let parsed = {};
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        parsed = { whyCorrect: raw, distractorAnalysis: "", rule3Seconds: "", paraphraseMap: "", testTip: "" };
+      }
+      res.json(parsed);
+    } catch (error: any) {
+      console.error("AI TOEIC Explainer error:", error);
+      res.status(500).json({ error: error.message || "Failed to explain TOEIC question" });
+    }
+  });
+
   const server = http.createServer(app);
 
   if (process.env.NODE_ENV !== "production") {

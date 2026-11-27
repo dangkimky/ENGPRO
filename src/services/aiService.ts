@@ -250,6 +250,34 @@ Output strictly valid JSON:
 }
 
 /**
+ * AI TOEIC Trap & Paraphrase Explainer: Calls backend /api/ai/toeic-explain with Groq fallback
+ */
+export async function explainToeicQuestionAI(
+  part: number,
+  question: string,
+  options: string[],
+  correctAnswer: string,
+  userAnswer: string | null,
+  context: string
+) {
+  try {
+    const res = await fetch('/api/ai/toeic-explain', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ part, question, options, correctAnswer, userAnswer, context })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.whyCorrect) return data;
+    }
+  } catch (err) {
+    console.warn("Backend proxy unavailable for TOEIC explain, falling back:", err);
+  }
+
+  return explainQuestionAI(question, options, correctAnswer, userAnswer, context);
+}
+
+/**
  * AI Speaking Evaluator (Single Turn)
  */
 export async function analyzeSpeakingAI(part: number, topic: string, transcript: string) {
