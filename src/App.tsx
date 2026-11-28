@@ -73,9 +73,12 @@ import { ToeicDiagnosticTest } from './components/ToeicDiagnosticTest';
 import { ToeicExamRoom } from './components/ToeicExamRoom';
 import { ReadinessGateDashboard } from './components/ReadinessGateDashboard';
 import { ToeicStudyPlanner } from './components/ToeicStudyPlanner';
+import { VocabLibraryAndReview } from './components/VocabLibraryAndReview';
 import { evaluateToeicReadiness } from './utils/readinessGate';
 import { recommendTierFromScore } from './data/toeicScoreTable';
 import { toeicVocabulary } from './data/toeicVocabulary';
+import { buildUnifiedVocabulary } from './data/vocabRegistry';
+import { ToeicVocabTakeaway } from './data/toeicTypes';
 import { soundFx } from './utils/soundFx';
 import { COLLECTIBLE_CARDS } from './data/cardsData';
 import { vocabulary as staticVocabulary, topics, Word } from './data/vocabulary';
@@ -97,7 +100,7 @@ import {
   ToeicTargetScore,
   ToeicTierLevel
 } from './types';
-import { calculateNextSrsState } from './utils/srsEngine';
+import { calculateNextSrsState, computeWordMemoryHealth } from './utils/srsEngine';
 import { auth, db } from './firebase';
 import { 
   onAuthStateChanged, 
@@ -416,8 +419,20 @@ export default function App() {
 
 
   const vocabulary = useMemo(() => {
-    return [...staticVocabulary, ...(user?.customWords || [])];
+    return buildUnifiedVocabulary(user?.customWords || []);
   }, [user?.customWords]);
+
+  const vocabHealth = useMemo(
+    () =>
+      computeWordMemoryHealth(
+        vocabulary,
+        progress.learnedWords || [],
+        progress.lastActivity || {},
+        progress.srsData || {},
+        progress.vocabLearnedDates || {}
+      ),
+    [vocabulary, progress.learnedWords, progress.lastActivity, progress.srsData, progress.vocabLearnedDates]
+  );
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -573,6 +588,149 @@ export default function App() {
       setSwipeLaunchConfig({ tier: progress.toeicTier || 1 });
     }
     setView(targetView as AppView);
+  };
+
+  const enrollWordsBatch = (wordIds: number[], grade = 3, sourceTag = 'toeic_library', completedNodeId?: string) => {
+    if (!wordIds.length) return;
+    const now = Date.now();
+    setProgress(prev => {
+      const nextLearned = Array.from(new Set([...(prev.learnedWords || []), ...wordIds]));
+      const nextDates = { ...(prev.vocabLearnedDates || {}) };
+      const nextActivity = { ...(prev.lastActivity || {}) };
+      const nextSrs = { ...(prev.srsData || {}) };
+
+      for (const id of wordIds) {
+        if (!nextDates[id]) nextDates[id] = now;
+        nextActivity[id] = now;
+        nextSrs[id] = nextSrs[id] || calculateNextSrsState(id, grade, undefined, sourceTag);
+      }
+
+      const nextNodes = completedNodeId
+        ? Array.from(new Set([...(prev.completedRoadmapNodes || []), completedNodeId]))
+        : prev.completedRoadmapNodes;
+
+      return withTodayActivity({
+        ...prev,
+        learnedWords: nextLearned,
+        vocabLearnedDates: nextDates,
+        lastActivity: nextActivity,
+        srsData: nextSrs,
+        ...(nextNodes ? { completedRoadmapNodes: nextNodes } : {}),
+        xp: (prev.xp || 0) + wordIds.length * 5,
+        weeklyLeagueXp: (prev.weeklyLeagueXp || 0) + wordIds.length * 5
+      });
+    });
+  };
+
+  const handleSaveVocabTakeaway = async (item: ToeicVocabTakeaway) => {
+    const existing = vocabulary.find(
+      w => w.id === item.vocabId || w.word.toLowerCase() === item.word.toLowerCase()
+    );
+    if (existing) {
+      enrollWordsBatch([existing.id], 3, 'part_drill');
+      return;
+    }
+
+    const newId = Date.now();
+    const newWordObj: Word = {
+      id: newId,
+      word: item.word,
+      meaning: item.meaningVi,
+      ipa: item.ipa || '',
+      type: item.pos || 'n',
+      topic: 'TOEIC Practice Notes',
+      level: 2,
+      sentences: [],
+      translations: []
+    };
+
+    if (user) {
+      const updated = [...(user.customWords || []), newWordObj];
+      setUser({ ...user, customWords: updated });
+      if (auth.currentUser) {
+        try {
+          const userDocRef = doc(db, 'users', auth.currentUser.uid);
+          await updateDoc(userDocRef, { customWords: updated });
+        } catch (err) {
+          console.error('Failed to sync custom word from drill:', err);
+        }
+      }
+    }
+    enrollWordsBatch([newId], 3, 'part_drill');
+  };
+
+  const handleGradeLibraryWord = (wordId: number, grade: number) => {
+    const now = Date.now();
+    const nextSrs = calculateNextSrsState(wordId, grade, progress.srsData?.[wordId]);
+    const xpGain = grade >= 3 ? 10 : 4;
+    syncProgress({
+      lastActivity: { ...(progress.lastActivity || {}), [wordId]: now },
+      vocabLearnedDates: {
+        ...(progress.vocabLearnedDates || {}),
+        [wordId]: progress.vocabLearnedDates?.[wordId] || now
+      },
+      srsData: { ...(progress.srsData || {}), [wordId]: nextSrs },
+      xp: (progress.xp || 0) + xpGain,
+      weeklyLeagueXp: (progress.weeklyLeagueXp || 0) + xpGain
+    });
+  };
+
+  const handleCompleteRoadmapNode = (nodeId: string) => {
+    const existing = progress.completedRoadmapNodes || [];
+    if (existing.includes(nodeId)) return;
+    playSound('correct');
+    syncProgress({
+      completedRoadmapNodes: [...existing, nodeId],
+      xp: (progress.xp || 0) + 25,
+      weeklyLeagueXp: (progress.weeklyLeagueXp || 0) + 25
+    });
+  };
+
+  const handleAddLibraryCustomWord = async (wordData: {
+    word: string;
+    meaning: string;
+    type: string;
+    topic: string;
+    ipa: string;
+  }) => {
+    const newId = Date.now();
+    const wordToAdd: Word = {
+      id: newId,
+      word: wordData.word.trim(),
+      meaning: wordData.meaning.trim(),
+      type: wordData.type,
+      topic: wordData.topic || 'TOEIC Personal',
+      ipa: wordData.ipa.trim(),
+      level: 1,
+      sentences: [],
+      translations: []
+    };
+
+    if (user && auth.currentUser) {
+      const updated = [...(user.customWords || []), wordToAdd];
+      try {
+        const userDocRef = doc(db, 'users', auth.currentUser.uid);
+        await updateDoc(userDocRef, { customWords: updated });
+        setUser({ ...user, customWords: updated });
+      } catch (err) {
+        console.error('Failed adding custom word:', err);
+      }
+    }
+    enrollWordsBatch([newId], 3, 'custom');
+    playSound('correct');
+  };
+
+  const handleDeleteLibraryWord = (wordId: number, isCustom: boolean) => {
+    if (isCustom) {
+      deleteCustomWord(wordId);
+      return;
+    }
+    const nextSrs = { ...(progress.srsData || {}) };
+    delete nextSrs[wordId];
+    syncProgress({
+      learnedWords: (progress.learnedWords || []).filter(id => id !== wordId),
+      srsData: nextSrs
+    });
   };
 
   // Debounced auto-save to Firestore (1.2s delay after user activity ceases)
@@ -745,25 +903,7 @@ export default function App() {
 
   const startReview = () => {
     playSound('click');
-    const learnedIds = [...progress.learnedWords];
-    let reviewWords: Word[] = [];
-
-    if (learnedIds.length === 0) {
-      // Pick first 10 beginner words so user can practice right away
-      reviewWords = vocabulary.slice(0, 10);
-    } else {
-      const learned = vocabulary.filter(w => learnedIds.includes(w.id));
-      reviewWords = [...learned].sort(() => Math.random() - 0.5).slice(0, 15);
-    }
-
-    const gameItems = reviewWords.map(w => ({
-      ...w,
-      sentenceIndex: Math.floor(Math.random() * (w.sentences?.length || 1))
-    }));
-
-    setCurrentGameWords(gameItems);
-    setSelectedTopic(null);
-    setView('active_vocab');
+    setView('daily_review');
   };
 
   const handleNext = () => {
@@ -806,14 +946,23 @@ export default function App() {
       setFeedback('correct');
       speak(currentWord.word);
       
-      // Update progress
-      if (!progress.learnedWords.includes(currentWord.id)) {
-        setProgress(prev => ({
-          ...prev,
-          learnedWords: [...prev.learnedWords, currentWord.id],
-          lastActivity: { ...prev.lastActivity, [currentWord.id]: Date.now() }
-        }));
-      }
+      // Update progress + enroll in SRS library
+      const now = Date.now();
+      setProgress(prev => ({
+        ...prev,
+        learnedWords: prev.learnedWords.includes(currentWord.id)
+          ? prev.learnedWords
+          : [...prev.learnedWords, currentWord.id],
+        lastActivity: { ...prev.lastActivity, [currentWord.id]: now },
+        vocabLearnedDates: {
+          ...(prev.vocabLearnedDates || {}),
+          [currentWord.id]: prev.vocabLearnedDates?.[currentWord.id] || now
+        },
+        srsData: {
+          ...(prev.srsData || {}),
+          [currentWord.id]: calculateNextSrsState(currentWord.id, 4, prev.srsData?.[currentWord.id], 'topic_quiz')
+        }
+      }));
 
       // We stay on the current word for a moment to show the translation and sentence
       // The next step will be triggered by a "Next" button or timeout if we want
@@ -1285,6 +1434,24 @@ export default function App() {
                         <Calendar size={17} className="text-cyan-300" />
                         <span>Kế Hoạch 30–90 Ngày</span>
                       </button>
+
+                      <button
+                        onClick={() => { playSound('click'); setView('daily_review'); }}
+                        className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 px-4 py-3 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all shadow-lg active:scale-95"
+                      >
+                        <RotateCcw size={16} />
+                        <span>
+                          Ôn Từ Hằng Ngày ({vocabHealth.recentCount} Mới • {vocabHealth.forgettingRiskCount} Sắp quên)
+                        </span>
+                      </button>
+
+                      <button
+                        onClick={() => { playSound('click'); setView('library'); }}
+                        className="bg-white/10 hover:bg-white/20 text-white px-4 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-2 transition-all border border-white/20"
+                      >
+                        <Library size={16} className="text-indigo-300" />
+                        <span>Thư Viện ({vocabHealth.totalInLibrary})</span>
+                      </button>
                     </div>
                   </div>
                   <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/15 rounded-full -mr-20 -mt-20 blur-3xl pointer-events-none" />
@@ -1607,6 +1774,8 @@ export default function App() {
                     setSwipeLaunchConfig({ tier, nodeId });
                     setView('swipe_vocab');
                   }}
+                  onCompleteNode={handleCompleteRoadmapNode}
+                  onEnrollVocabBatch={(vocabIds, nodeId) => enrollWordsBatch(vocabIds, 3, 'toeic_roadmap', nodeId)}
                 />
               )}
 
@@ -2533,110 +2702,27 @@ export default function App() {
             </motion.div>
           )}
 
-          {view === 'library' && (
-            <motion.div 
-              key="library"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="space-y-8"
+          {(view === 'library' || view === 'daily_review') && (
+            <motion.div
+              key={view}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
             >
-              <div className="flex items-center justify-between">
-                <h2 className="text-3xl font-bold">Thư viện từ vựng</h2>
-              </div>
-
-              {/* Add Custom Word */}
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-                <h3 className="font-bold text-lg flex items-center gap-2">
-                  <Plus size={20} className="text-indigo-600" />
-                  Thêm từ mới
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <input
-                    type="text"
-                    placeholder="Từ tiếng Anh"
-                    value={newWord.word}
-                    onChange={(e) => setNewWord({ ...newWord, word: e.target.value })}
-                    className="p-3 rounded-xl border border-slate-200 focus:border-indigo-600 outline-none"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Phát âm IPA (tùy chọn)"
-                    value={newWord.ipa}
-                    onChange={(e) => setNewWord({ ...newWord, ipa: e.target.value })}
-                    className="p-3 rounded-xl border border-slate-200 focus:border-indigo-600 outline-none"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Nghĩa tiếng Việt"
-                    value={newWord.meaning}
-                    onChange={(e) => setNewWord({ ...newWord, meaning: e.target.value })}
-                    className="p-3 rounded-xl border border-slate-200 focus:border-indigo-600 outline-none"
-                  />
-                </div>
-                <div className="flex gap-4">
-                  <select
-                    value={newWord.type}
-                    onChange={(e) => setNewWord({ ...newWord, type: e.target.value })}
-                    className="p-3 rounded-xl border border-slate-200 focus:border-indigo-600 outline-none bg-white"
-                  >
-                    <option value="noun">Danh từ (noun)</option>
-                    <option value="verb">Động từ (verb)</option>
-                    <option value="adj">Tính từ (adj)</option>
-                    <option value="adv">Trạng từ (adv)</option>
-                  </select>
-                  <button
-                    onClick={addCustomWord}
-                    className="flex-1 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 transition-colors"
-                  >
-                    Thêm vào thư viện
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {vocabulary.filter(w => progress.learnedWords.includes(w.id)).map(word => {
-                  const isCustom = user?.customWords.some(cw => cw.id === word.id);
-                  return (
-                    <div key={word.id} className="bg-white p-4 rounded-xl border border-slate-200 flex items-center justify-between group">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="font-bold text-lg text-indigo-600">{word.word}</p>
-                          {word.ipa && <span className="text-sm text-slate-400 font-mono">{word.ipa}</span>}
-                          {isCustom && <span className="text-[10px] bg-indigo-100 text-indigo-600 px-1.5 py-0.5 rounded font-bold uppercase">Cá nhân</span>}
-                        </div>
-                        <p className="text-slate-500">{word.meaning}</p>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button onClick={() => speak(word.word)} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors">
-                          <Volume2 size={20} />
-                        </button>
-                        <button 
-                          onClick={() => {
-                            if (isCustom) {
-                              deleteCustomWord(word.id);
-                            } else {
-                              setProgress(prev => ({
-                                ...prev,
-                                learnedWords: prev.learnedWords.filter(id => id !== word.id)
-                              }));
-                            }
-                          }} 
-                          className="p-2 text-slate-300 hover:text-red-500 transition-colors"
-                          title="Xóa khỏi thư viện"
-                        >
-                          <Trash2 size={18} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              {progress.learnedWords.length === 0 && (
-                <div className="text-center py-12 text-slate-400">
-                  <BookOpen size={48} className="mx-auto mb-4 opacity-20" />
-                  <p>Bạn chưa học từ nào. Hãy bắt đầu học ngay!</p>
-                </div>
-              )}
+              <VocabLibraryAndReview
+                onBack={() => setView('home')}
+                initialTab={view === 'daily_review' ? 'review' : 'library'}
+                allVocabulary={vocabulary}
+                customWords={user?.customWords || []}
+                progress={progress}
+                onGradeWord={handleGradeLibraryWord}
+                onAddCustomWord={handleAddLibraryCustomWord}
+                onDeleteWord={handleDeleteLibraryWord}
+                onGoLearnSwipe={() => {
+                  setSwipeLaunchConfig({ tier: progress.toeicTier || 1 });
+                  setView('swipe_vocab');
+                }}
+              />
             </motion.div>
           )}
 
@@ -3124,6 +3210,7 @@ export default function App() {
                 roadmapNodeId={trainerLaunchConfig.nodeId}
                 onUpdateProgress={syncProgress}
                 onAddWeakness={handleAddWeakness}
+                onSaveVocabToLibrary={handleSaveVocabTakeaway}
               />
             </motion.div>
           )}
@@ -3144,6 +3231,7 @@ export default function App() {
                 progress={progress}
                 onSaveExamResult={handleToeicExamSave}
                 onAddWeakness={handleAddWeakness}
+                onSaveVocabToLibrary={handleSaveVocabTakeaway}
               />
             </motion.div>
           )}

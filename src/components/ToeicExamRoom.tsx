@@ -26,10 +26,12 @@ import {
   WeaknessItem
 } from '../types';
 import { TOEIC_MOCK_EXAMS } from '../data/toeicExams';
+import { ToeicVocabTakeaway } from '../data/toeicTypes';
 import { calculateToeicScore } from '../data/toeicScoreTable';
 import { evaluatePartPacing } from '../utils/readinessGate';
 import { ToeicPart1Scene } from './ToeicPart1Scene';
 import { ToeicGraphicCard } from './ToeicGraphicCard';
+import { ToeicExplanationPanel } from './ToeicExplanationPanel';
 import { multiAccentAudio } from '../utils/multiAccentAudio';
 import { explainToeicQuestionAI } from '../services/aiService';
 import { soundFx } from '../utils/soundFx';
@@ -40,13 +42,15 @@ interface ToeicExamRoomProps {
   progress: UserProgress;
   onSaveExamResult: (result: ToeicExamHistoryItem, partStatsUpdate: UserProgress['toeicPartStats']) => void;
   onAddWeakness?: (w: WeaknessItem) => void;
+  onSaveVocabToLibrary?: (item: ToeicVocabTakeaway) => void;
 }
 
 export const ToeicExamRoom: React.FC<ToeicExamRoomProps> = ({
   onBack,
   progress,
   onSaveExamResult,
-  onAddWeakness
+  onAddWeakness,
+  onSaveVocabToLibrary
 }) => {
   const [selectedExamId, setSelectedExamId] = useState<string>(TOEIC_MOCK_EXAMS[0].id);
   const [strictMode, setStrictMode] = useState<boolean>(false);
@@ -657,45 +661,30 @@ export const ToeicExamRoom: React.FC<ToeicExamRoomProps> = ({
             </div>
           )}
 
-          {/* Detailed Question-by-Question Review with AI Explain */}
-          <div className="space-y-3">
-            <h3 className="font-black text-base text-slate-900">🔍 Đáp Án & Giải Thích Chi Tiết</h3>
+          {/* Detailed Question-by-Question Review with Case-by-Case Explanations & Bilingual Translation */}
+          <div className="space-y-4">
+            <h3 className="font-black text-base text-slate-900">🔍 Đáp Án, Dịch Nghĩa & Giải Thích Chi Tiết Từng Trường Hợp</h3>
             {exam.questions.map((q, idx) => {
               const userAns = answers[q.id];
               const isOk = userAns === q.correctAnswer;
               const ai = aiExplainMap[q.id];
               return (
-                <div key={q.id} className={`p-4 rounded-2xl border-2 space-y-2 ${isOk ? 'bg-white border-emerald-200' : 'bg-rose-50/40 border-rose-200'}`}>
+                <div key={q.id} className={`p-4 sm:p-5 rounded-3xl border-2 space-y-3 ${isOk ? 'bg-white border-emerald-200' : 'bg-rose-50/30 border-rose-200'}`}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-slate-900">
-                      Câu {idx + 1} (Part {q.part}) {isOk ? '✅' : '❌'}
+                    <span className="text-xs sm:text-sm font-black text-slate-900">
+                      Câu {idx + 1} (Part {q.part}) {isOk ? '✅ Chính xác' : '❌ Cần xem lại'}
                     </span>
-                    <button
-                      onClick={() => handleExplainAi(q.id)}
-                      disabled={loadingAiId === q.id}
-                      className="px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-700 font-bold text-xs flex items-center gap-1"
-                    >
-                      <Bot size={13} /> {loadingAiId === q.id ? 'Đang hỏi AI...' : 'AI Giải Thích'}
-                    </button>
                   </div>
-                  <p className="text-xs font-bold text-slate-800">{q.question}</p>
-                  <p className="text-xs text-emerald-700 font-bold">
-                    ✓ Đáp án đúng: {q.options[q.correctAnswer]}
-                    {!isOk && userAns !== undefined && (
-                      <span className="text-rose-600 ml-3">✗ Bạn chọn: {q.options[userAns]}</span>
-                    )}
-                  </p>
-                  <p className="text-xs text-amber-900 bg-amber-50 p-2 rounded-xl font-bold">
-                    ⚡ {q.quickRule3s}
-                  </p>
-                  <p className="text-xs text-slate-600">{q.explanationVi}</p>
-                  {ai && (
-                    <div className="p-3 rounded-xl bg-white border border-indigo-200 text-xs text-slate-700 space-y-1">
-                      <p className="font-black text-indigo-700">🤖 Gia Sư AI:</p>
-                      <p>{ai.whyCorrect}</p>
-                      {ai.distractorAnalysis && <p>{ai.distractorAnalysis}</p>}
-                    </div>
-                  )}
+                  <p className="text-xs sm:text-sm font-bold text-slate-800">{q.question}</p>
+                  <ToeicExplanationPanel
+                    question={q}
+                    userSelectedIdx={userAns !== undefined ? userAns : null}
+                    progress={progress}
+                    onSaveVocabToLibrary={onSaveVocabToLibrary}
+                    aiExplain={ai}
+                    loadingAi={loadingAiId === q.id}
+                    onAskAi={() => handleExplainAi(q.id)}
+                  />
                 </div>
               );
             })}

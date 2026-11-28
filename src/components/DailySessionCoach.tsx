@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { ContinuousSpeechController } from '../utils/speechRecognitionHelper';
 import { vocabulary as staticVocabulary, Word, topics as allAvailableTopics } from '../data/vocabulary';
+import { buildUnifiedVocabulary } from '../data/vocabRegistry';
 import { 
   evaluateSpeakingFourMetricsAI, 
   evaluateRedoSpeakingImprovementAI, 
@@ -300,9 +301,9 @@ export const DailySessionCoach: React.FC<DailySessionCoachProps> = ({
   const [wordsLearnedIds, setWordsLearnedIds] = useState<number[]>([]);
   const [weaknessesCollected, setWeaknessesCollected] = useState<WeaknessItem[]>([]);
 
-  // Entire combined vocabulary
+  // Entire combined vocabulary (General + TOEIC L&R + Custom words)
   const allVocabulary = useMemo(() => {
-    return [...staticVocabulary, ...(customWords || [])];
+    return buildUnifiedVocabulary(customWords || []);
   }, [customWords]);
 
   // Selected topic for new vocabulary (defaults to rich unlearned topic)

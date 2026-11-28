@@ -14,6 +14,12 @@ import {
   generateToeicSchedule
 } from '../utils/readinessGate';
 import { INITIAL_PROGRESS, UserProgress } from '../types';
+import { buildUnifiedVocabulary } from '../data/vocabRegistry';
+import {
+  getDailyReviewBuckets,
+  computeWordMemoryHealth,
+  calculateNextSrsState
+} from '../utils/srsEngine';
 
 describe('TOEIC Score Conversion Table & Calculations', () => {
   it('has monotonic 101-entry tables bounded between 5 and 495', () => {
@@ -183,5 +189,91 @@ describe('Readiness Gate Engine & Study Planner', () => {
     expect(schedule30).toHaveLength(30);
     expect(schedule30[6].isBossOrMockDay).toBe(true);
     expect(schedule30[29].phaseLabel).toContain('Nước Rút');
+  });
+});
+
+describe('Unified Vocabulary Library & Daily SRS Buckets (Recent vs Forgetting Risk)', () => {
+  it('merges general, TOEIC 5001+, and custom words cleanly without duplicates', () => {
+    const unified = buildUnifiedVocabulary([
+      {
+        id: 999001,
+        word: 'CustomTerm',
+        type: 'n',
+        meaning: 'Thuật ngữ riêng',
+        topic: 'Custom',
+        level: 1
+      }
+    ]);
+    const ids = new Set(unified.map(w => w.id));
+    expect(ids.size).toBe(unified.length);
+    expect(ids.has(1)).toBe(true);
+    expect(ids.has(5001)).toBe(true);
+    expect(ids.has(5120)).toBe(true);
+    expect(ids.has(999001)).toBe(true);
+  });
+
+  it('separates recently learned words (<=72h) from high forgetting-risk words accurately', () => {
+    const unified = buildUnifiedVocabulary([]);
+    const now = Date.now();
+    const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+    // 5001: learned 10 hours ago (recent)
+    // 5002: learned 6 days ago with expired review date & lapses=1 (forgetting risk!)
+    // 5003: mastered 2 days ago with long interval (should NOT clutter recent/forgetting)
+    const learnedIds = [5001, 5002, 5003];
+    const vocabLearnedDates: Record<number, number> = {
+      5001: now - 10 * 3600 * 1000,
+      5002: now - 6 * ONE_DAY_MS,
+      5003: now - 20 * ONE_DAY_MS
+    };
+    const lastActivity: Record<number, number> = {
+      5001: now - 10 * 3600 * 1000,
+      5002: now - 5 * ONE_DAY_MS,
+      5003: now - ONE_DAY_MS
+    };
+    const srsData = {
+      5001: { ...calculateNextSrsState(5001, 4), learnedAt: vocabLearnedDates[5001], lastReviewed: lastActivity[5001] },
+      5002: {
+        wordId: 5002,
+        interval: 1,
+        repetitions: 0,
+        easeFactor: 1.9,
+        lastReviewed: lastActivity[5002],
+        nextReviewDate: now - 3 * ONE_DAY_MS,
+        lapses: 2,
+        state: 'learning' as const,
+        learnedAt: vocabLearnedDates[5002],
+        lastReviewGrade: 1
+      },
+      5003: {
+        wordId: 5003,
+        interval: 21,
+        repetitions: 5,
+        easeFactor: 2.5,
+        lastReviewed: lastActivity[5003],
+        nextReviewDate: now + 20 * ONE_DAY_MS,
+        lapses: 0,
+        state: 'mastered' as const,
+        learnedAt: vocabLearnedDates[5003],
+        lastReviewGrade: 5
+      }
+    };
+
+    const buckets = getDailyReviewBuckets(unified, learnedIds, lastActivity, srsData, vocabLearnedDates, 10, now);
+    expect(buckets.recentlyLearned.map(i => i.word.id)).toContain(5001);
+    expect(buckets.forgettingRisk.map(i => i.word.id)).toContain(5002);
+    expect(buckets.masteredWords.map(i => i.word.id)).toContain(5003);
+    expect(buckets.recentlyLearned.map(i => i.word.id)).not.toContain(5003);
+
+    const mixIds = buckets.smartDailyMix.map(i => i.word.id);
+    expect(mixIds).toContain(5002);
+    expect(mixIds).toContain(5001);
+    expect(new Set(mixIds).size).toBe(mixIds.length);
+
+    const health = computeWordMemoryHealth(unified, learnedIds, lastActivity, srsData, vocabLearnedDates, now);
+    expect(health.totalInLibrary).toBe(3);
+    expect(health.recentCount).toBeGreaterThanOrEqual(1);
+    expect(health.forgettingRiskCount).toBeGreaterThanOrEqual(1);
+    expect(health.masteredCount).toBe(1);
   });
 });

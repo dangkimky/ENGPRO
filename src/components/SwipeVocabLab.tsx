@@ -17,6 +17,7 @@ import {
 import { Word, vocabulary } from '../data/vocabulary';
 import { toeicVocabulary, ToeicVocabWord } from '../data/toeicVocabulary';
 import { ToeicTierLevel, UserProgress } from '../types';
+import { calculateNextSrsState } from '../utils/srsEngine';
 import { soundFx } from '../utils/soundFx';
 
 interface SwipeVocabLabProps {
@@ -189,10 +190,18 @@ export const SwipeVocabLab: React.FC<SwipeVocabLabProps> = ({
         soundFx.playFever();
       }
 
-      // Update progress
+      const now = Date.now();
       const updatedLearned = progress.learnedWords.includes(currentWord.id)
         ? progress.learnedWords
         : [...progress.learnedWords, currentWord.id];
+
+      const existingFirstLearned = progress.vocabLearnedDates?.[currentWord.id];
+      const nextSrs = calculateNextSrsState(
+        currentWord.id,
+        4,
+        progress.srsData?.[currentWord.id],
+        vocabSource === 'toeic' ? `toeic_tier_${currentWord.tier || focusTier || 1}` : 'core_swipe'
+      );
 
       const updatedNodes =
         roadmapNodeId && newSwipedTotal >= 6
@@ -201,6 +210,15 @@ export const SwipeVocabLab: React.FC<SwipeVocabLabProps> = ({
 
       onUpdateProgress({
         learnedWords: updatedLearned,
+        lastActivity: { ...(progress.lastActivity || {}), [currentWord.id]: now },
+        vocabLearnedDates: {
+          ...(progress.vocabLearnedDates || {}),
+          [currentWord.id]: existingFirstLearned || now
+        },
+        srsData: {
+          ...(progress.srsData || {}),
+          [currentWord.id]: nextSrs
+        },
         xp: (progress.xp || 0) + baseEarn,
         weeklyLeagueXp: (progress.weeklyLeagueXp || 0) + baseEarn,
         totalSwipedWords: (progress.totalSwipedWords || 0) + 1,
@@ -208,10 +226,31 @@ export const SwipeVocabLab: React.FC<SwipeVocabLabProps> = ({
         ...(updatedNodes ? { completedRoadmapNodes: updatedNodes } : {})
       });
     } else {
-      // Review
+      // Marked as needs review -> still enroll in library at weak SRS state so Daily Review surfaces it
       soundFx.playWrong();
       setCombo(0);
+      const now = Date.now();
+      const updatedLearned = progress.learnedWords.includes(currentWord.id)
+        ? progress.learnedWords
+        : [...progress.learnedWords, currentWord.id];
+      const existingFirstLearned = progress.vocabLearnedDates?.[currentWord.id];
+      const weakSrs = calculateNextSrsState(
+        currentWord.id,
+        1,
+        progress.srsData?.[currentWord.id],
+        vocabSource === 'toeic' ? `toeic_tier_${currentWord.tier || focusTier || 1}` : 'core_swipe'
+      );
       onUpdateProgress({
+        learnedWords: updatedLearned,
+        lastActivity: { ...(progress.lastActivity || {}), [currentWord.id]: now },
+        vocabLearnedDates: {
+          ...(progress.vocabLearnedDates || {}),
+          [currentWord.id]: existingFirstLearned || now
+        },
+        srsData: {
+          ...(progress.srsData || {}),
+          [currentWord.id]: weakSrs
+        },
         totalSwipedWords: (progress.totalSwipedWords || 0) + 1
       });
     }

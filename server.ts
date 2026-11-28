@@ -328,14 +328,14 @@ Output JSON:
       const { part = 5, question, options, correctAnswer, userAnswer, context = "" } = req.body;
 
       const systemPrompt = `You are a master TOEIC Listening & Reading tutor (ETS 990 specialist).
-Explain a TOEIC Part ${part} question concisely and practically in Vietnamese.
+Explain a TOEIC Part ${part} question thoroughly in Vietnamese, translating the question/context and breaking down EVERY SINGLE option (A, B, C, D) case-by-case so the student clearly sees why the right choice is right and why each distractor fails.
 Output valid JSON matching this schema:
 {
-  "whyCorrect": "Giải thích súc tích tại sao đáp án đúng chính xác, trích dẫn manh mối ngữ cảnh",
-  "distractorAnalysis": "Phân tích bẫy của các đáp án sai (bẫy đồng âm, từ loại, paraphrase...)",
+  "whyCorrect": "Dịch nghĩa tiếng Việt đầy đủ câu hỏi/ngữ cảnh + Giải thích chi tiết tại sao đáp án đúng chính xác về ngữ pháp/ngữ nghĩa/dẫn chứng",
+  "distractorAnalysis": "Phân tích rõ TỪNG lựa chọn còn lại (ví dụ: '• (A) Dịch nghĩa: ... -> Sai vì ...\\n• (B) Dịch nghĩa: ... -> Bẫy đồng âm/sai từ loại vì ...')",
   "rule3Seconds": "Quy tắc nhận diện đáp án trong 3 giây khi đi thi thật",
   "paraphraseMap": "Cặp từ đồng nghĩa bị biến hình (nếu có)",
-  "testTip": "Mẹo phân bổ thời gian cho Part ${part}"
+  "testTip": "Mẹo phân bổ thời gian & tránh bẫy cho Part ${part}"
 }`;
 
       const userContent = `Context/Audio Script:\n${context}\n\nQuestion: ${question}\nOptions: ${JSON.stringify(options)}\nCorrect Answer: ${correctAnswer}\nUser's Answer: ${userAnswer || "None"}`;

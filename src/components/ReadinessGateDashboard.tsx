@@ -13,6 +13,8 @@ import {
 import { ToeicPartNumber, ToeicTargetScore, UserProgress } from '../types';
 import { evaluateToeicReadiness } from '../utils/readinessGate';
 import { toeicVocabulary } from '../data/toeicVocabulary';
+import { buildUnifiedVocabulary } from '../data/vocabRegistry';
+import { computeWordMemoryHealth } from '../utils/srsEngine';
 import { triggerConfetti } from '../utils/confetti';
 import { soundFx } from '../utils/soundFx';
 
@@ -31,7 +33,19 @@ export const ReadinessGateDashboard: React.FC<ReadinessGateDashboardProps> = ({
 }) => {
   const confettiRef = useRef<HTMLCanvasElement | null>(null);
   const toeicIds = useMemo(() => toeicVocabulary.map(v => v.id), []);
+  const allVocab = useMemo(() => buildUnifiedVocabulary([]), []);
   const evaluation = useMemo(() => evaluateToeicReadiness(progress, toeicIds), [progress, toeicIds]);
+  const vocabHealth = useMemo(
+    () =>
+      computeWordMemoryHealth(
+        allVocab,
+        progress.learnedWords || [],
+        progress.lastActivity || {},
+        progress.srsData || {},
+        progress.vocabLearnedDates || {}
+      ),
+    [allVocab, progress.learnedWords, progress.lastActivity, progress.srsData, progress.vocabLearnedDates]
+  );
 
   // 90-Day Habit Streak Heatmap
   const last42Days = useMemo(() => {
@@ -185,6 +199,24 @@ export const ReadinessGateDashboard: React.FC<ReadinessGateDashboardProps> = ({
             )}
           </div>
         ))}
+      </div>
+
+      {/* Memory Health & Daily Review Prescription */}
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1.5">
+          <h3 className="font-black text-sm text-slate-900">🧠 Sức Khỏe Thư Viện Từ Vựng (SM-2 Ebbinghaus)</h3>
+          <p className="text-xs text-slate-600">
+            Thư viện có <strong>{vocabHealth.totalInLibrary}</strong> từ • <strong>{vocabHealth.recentCount}</strong> từ mới học gần đây (≤72h) •{' '}
+            <strong className="text-rose-600">{vocabHealth.forgettingRiskCount}</strong> từ nguy cơ quên cao • Độ nhớ TB <strong>{vocabHealth.averageRetentionPct}%</strong>
+          </p>
+        </div>
+        <button
+          onClick={() => { soundFx.playTap(); onRemediate('daily_review'); }}
+          className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:opacity-95 text-white font-black text-xs whitespace-nowrap shadow-md flex items-center gap-1.5 active:scale-95 transition-all"
+        >
+          <Flame size={15} className="fill-white" />
+          <span>Ôn Hằng Ngày ({vocabHealth.recentCount + vocabHealth.forgettingRiskCount})</span>
+        </button>
       </div>
 
       {/* 42-Day Habit Consistency Heatmap */}

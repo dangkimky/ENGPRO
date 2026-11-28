@@ -34,6 +34,7 @@ export type AppView =
   | 'topic' 
   | 'game' 
   | 'library' 
+  | 'daily_review'
   | 'profile' 
   | 'review' 
   | 'auth' 
@@ -148,8 +149,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     {
       category: 'Cá Nhân & Cửa Hàng',
       items: [
+        { id: 'daily_review', label: 'Ôn Từ Hằng Ngày (Gần đây + Dễ quên)', icon: <Flame size={18} className="text-orange-500" />, tag: 'SRS' },
+        { id: 'library', label: 'Thư Viện Từ Vựng Hợp Nhất', icon: <Library size={18} className="text-indigo-600" /> },
         { id: 'commercial_store', label: 'Cửa Hàng Nâng Cấp VIP VietQR', icon: <Crown size={18} className="text-amber-500" />, tag: isVip ? 'VIP Active' : '-50%' },
-        { id: 'library', label: 'Sổ Từ Vựng Đã Học', icon: <Library size={18} className="text-slate-600" /> },
         { id: 'profile', label: 'Hồ Sơ Năng Lực & Danh Hiệu', icon: <UserIcon size={18} className="text-slate-600" /> },
         { id: 'settings', label: 'Cài Đặt Hệ Thống', icon: <Settings size={18} className="text-slate-600" /> }
       ]

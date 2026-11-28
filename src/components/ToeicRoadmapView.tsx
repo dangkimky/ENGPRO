@@ -14,111 +14,20 @@ import {
   BookMarked,
   X,
   Volume2,
-  AlertTriangle
+  AlertTriangle,
+  Compass,
+  Target,
+  PlusCircle
 } from 'lucide-react';
 import { ToeicPartNumber, ToeicTierLevel, UserProgress } from '../types';
 import { TOEIC_GRAMMAR_FORMULAS, CONFUSING_PAIRS, PARAPHRASE_MATRIX } from '../data/toeicGrammar';
+import { TOEIC_ROADMAP_TIERS, ROADMAP_GRAMMAR_CHECKS, RoadmapNodeSpec } from '../data/toeicRoadmapData';
 import { toeicVocabulary } from '../data/toeicVocabulary';
+import { ToeicPartGuideModal } from './ToeicPartGuideModal';
 import { soundFx } from '../utils/soundFx';
 import { multiAccentAudio } from '../utils/multiAccentAudio';
 
-interface RoadmapTierSpec {
-  tier: ToeicTierLevel;
-  badge: string;
-  title: string;
-  scoreRange: string;
-  targetSubtitle: string;
-  gradient: string;
-  accentColor: string;
-  nodes: {
-    id: string;
-    label: string;
-    desc: string;
-    kind: 'vocab' | 'grammar' | 'listening' | 'reading' | 'boss';
-    focusPart?: ToeicPartNumber;
-  }[];
-}
-
-export const TOEIC_ROADMAP_TIERS: RoadmapTierSpec[] = [
-  {
-    tier: 1,
-    badge: 'CẤP 1',
-    title: 'Foundation — Xây Móng Vững Chắc',
-    scoreRange: '0 → 350+',
-    targetSubtitle: '400 từ công sở cốt lõi • 8 từ loại • Nghe bắt khóa Part 1 & Part 2',
-    gradient: 'from-emerald-500 to-teal-600',
-    accentColor: 'emerald',
-    nodes: [
-      { id: 't1_vocab', label: 'Từ vựng Nền Tảng', desc: '15 từ công sở thiết yếu (Cấp 1)', kind: 'vocab' },
-      { id: 't1_gram', label: 'Công thức Part 5 Nền', desc: 'Vị trí Danh/Động/Tính/Trạng trong 3s', kind: 'grammar' },
-      { id: 't1_listen', label: 'Nghe Part 1 & 2 Cơ bản', desc: 'Mô tả tranh tĩnh & câu hỏi Wh-', kind: 'listening', focusPart: 1 },
-      { id: 't1_boss', label: 'Boss Cấp 1 (350+ Gate)', desc: 'Thử thách 3 mạng hạ trùm để lên Cấp 2', kind: 'boss' }
-    ]
-  },
-  {
-    tier: 2,
-    badge: 'CẤP 2',
-    title: 'Target 450+ — Chuẩn Đầu Ra Cơ Bản',
-    scoreRange: '350 → 450+',
-    targetSubtitle: 'Word Form • Bị động • Bẫy đồng âm Part 2 • Đọc Email/Thông báo đơn',
-    gradient: 'from-sky-500 to-blue-600',
-    accentColor: 'sky',
-    nodes: [
-      { id: 't2_vocab', label: 'Từ vựng Văn phòng & Du lịch', desc: 'Cụm từ lịch trình, đặt chỗ, nhân sự', kind: 'vocab' },
-      { id: 't2_gram', label: 'Công thức Bị Động & Giới Từ', desc: 'Nhận diện bị động thiếu tân ngữ & cặp Due to/Because', kind: 'grammar' },
-      { id: 't2_listen', label: 'Săn Bẫy Đồng Âm Part 2', desc: 'Luyện tai 4 giọng tránh lặp âm sai nghĩa', kind: 'listening', focusPart: 2 },
-      { id: 't2_read', label: 'Sniper Part 5 & Đọc Đơn', desc: 'Tăng tốc độ đọc Notice/Email cơ bản', kind: 'reading', focusPart: 5 },
-      { id: 't2_boss', label: 'Boss Cấp 2 (450+ Gate)', desc: 'Vượt Boss nhận Rương Báu +15 Ngọc', kind: 'boss' }
-    ]
-  },
-  {
-    tier: 3,
-    badge: 'CẤP 3',
-    title: 'Target 600+ — Chuẩn Tốt Nghiệp Đại Học',
-    scoreRange: '450 → 600+',
-    targetSubtitle: 'Mệnh đề quan hệ • Rút gọn V-ing/V3 • Part 3 Biểu đồ • Part 7 Đoạn kép',
-    gradient: 'from-indigo-600 to-purple-600',
-    accentColor: 'indigo',
-    nodes: [
-      { id: 't3_vocab', label: 'Từ vựng Hợp đồng & Marketing', desc: 'Thuật ngữ giao dịch, tuân thủ, khuyến mãi', kind: 'vocab' },
-      { id: 't3_gram', label: 'Rút gọn MĐQH & Bẫy "to + V-ing"', desc: 'Phân biệt chủ/bị động & committed to V-ing', kind: 'grammar' },
-      { id: 't3_listen', label: 'Part 3/4 Đối Chiếu Bảng Biểu', desc: 'Nghe hội thoại nhiều người & đọc lịch trình', kind: 'listening', focusPart: 3 },
-      { id: 't3_read', label: 'Part 6 Chèn Câu & Part 7 Kép', desc: 'Kỹ năng nối ý giữa 2 văn bản đối chiếu', kind: 'reading', focusPart: 6 },
-      { id: 't3_boss', label: 'Boss Cấp 3 (600+ Gate)', desc: 'Đạt chuẩn tốt nghiệp ĐH & mở Cấp 4', kind: 'boss' }
-    ]
-  },
-  {
-    tier: 4,
-    badge: 'CẤP 4',
-    title: 'Target 750+ — Chuyên Viên Doanh Nghiệp',
-    scoreRange: '600 → 750+',
-    targetSubtitle: 'Đảo ngữ ĐK • Thức Giả Định • Ma trận Paraphrase • Đọc Triple Passages',
-    gradient: 'from-amber-500 to-orange-600',
-    accentColor: 'amber',
-    nodes: [
-      { id: 't4_vocab', label: 'Từ vựng Tài chính & Pháp lý', desc: 'Kiểm toán, dao động, rủi ro, điều khoản', kind: 'vocab' },
-      { id: 't4_gram', label: 'Giả Định & Đảo ngữ Should/Were', desc: 'Bắt bẫy "recommend that S + V(inf)"', kind: 'grammar' },
-      { id: 't4_listen', label: 'Part 3/4 Hàm Ý Tốc Độ 1.1x', desc: 'Suy luận ý ẩn dụ người nói (Implied Meaning)', kind: 'listening', focusPart: 4 },
-      { id: 't4_read', label: 'Part 7 Đoạn Kép & Ma Trận Paraphrase', desc: 'Làm chủ 100% từ đồng nghĩa chuyển tiếp ETS', kind: 'reading', focusPart: 7 },
-      { id: 't4_boss', label: 'Boss Cấp 4 (750+ Gate)', desc: 'Khẳng định trình độ doanh nghiệp quốc tế', kind: 'boss' }
-    ]
-  },
-  {
-    tier: 5,
-    badge: 'CẤP 5',
-    title: 'Mastery 850–990 — Chinh Phục Thủ Khoa',
-    scoreRange: '750 → 990',
-    targetSubtitle: 'Cặp từ dễ nhầm C1 • Đảo ngữ phủ định • Nghe 1.2x • Suy luận 3 văn bản',
-    gradient: 'from-rose-600 via-purple-600 to-indigo-700',
-    accentColor: 'rose',
-    nodes: [
-      { id: 't5_vocab', label: 'Từ vựng C1 & Cặp Từ Dễ Nhầm', desc: 'Complement/Compliment, Mitigate, Stringent', kind: 'vocab' },
-      { id: 't5_gram', label: 'Đảo ngữ Phủ định & Cleft', desc: 'Not until / Rarely / Provided that nâng cao', kind: 'grammar' },
-      { id: 't5_read', label: 'Triple Passages & Suy Luận Chéo', desc: 'Giải mã Email + Thông báo + Tin nhắn nội bộ', kind: 'reading', focusPart: 7 },
-      { id: 't5_boss', label: 'Trùm Cuối 990 (Final Boss)', desc: 'Chinh phục huy hiệu Thủ Khoa TOEIC ENGPRO', kind: 'boss' }
-    ]
-  }
-];
+export { TOEIC_ROADMAP_TIERS };
 
 interface ToeicRoadmapViewProps {
   progress: UserProgress;
@@ -129,57 +38,163 @@ interface ToeicRoadmapViewProps {
     nodeId: string;
   }) => void;
   onStartVocabSwipe: (tier: ToeicTierLevel, nodeId: string) => void;
+  onCompleteNode?: (nodeId: string) => void;
+  onEnrollVocabBatch?: (vocabIds: number[], nodeId?: string) => void;
 }
 
 export const ToeicRoadmapView: React.FC<ToeicRoadmapViewProps> = ({
   progress,
   onStartPartDrill,
-  onStartVocabSwipe
+  onStartVocabSwipe,
+  onCompleteNode,
+  onEnrollVocabBatch
 }) => {
   const currentTier: ToeicTierLevel = progress.toeicTier || 1;
   const completedNodes = progress.completedRoadmapNodes || [];
   const bossesDefeated = progress.bossesDefeated || [];
 
   const [grammarDrawerTier, setGrammarDrawerTier] = useState<ToeicTierLevel | null>(null);
-  const [activeCheatsheetTab, setActiveCheatsheetTab] = useState<'formulas' | 'pairs' | 'paraphrase'>('formulas');
+  const [activeGrammarNodeId, setActiveGrammarNodeId] = useState<string | null>(null);
+  const [activeCheatsheetTab, setActiveCheatsheetTab] = useState<'formulas' | 'quiz' | 'pairs' | 'paraphrase'>('formulas');
+
+  // Guide modal state
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guidePart, setGuidePart] = useState<ToeicPartNumber>(1);
+  const [activeGuideNodeId, setActiveGuideNodeId] = useState<string | null>(null);
+
+  // Mini-Quiz inside Grammar Drawer state
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
+  const [enrolledFeedbackNode, setEnrolledFeedbackNode] = useState<string | null>(null);
+
+  const toeicLearnedCount = useMemo(() => {
+    const learnedSet = new Set(progress.learnedWords || []);
+    return toeicVocabulary.filter(v => learnedSet.has(v.id)).length;
+  }, [progress.learnedWords]);
 
   const tierFormulas = useMemo(() => {
     if (!grammarDrawerTier) return [];
     return TOEIC_GRAMMAR_FORMULAS.filter(f => f.tier <= grammarDrawerTier).reverse();
   }, [grammarDrawerTier]);
 
+  const tierMiniChecks = useMemo(() => {
+    if (!grammarDrawerTier) return [];
+    return ROADMAP_GRAMMAR_CHECKS[grammarDrawerTier] || [];
+  }, [grammarDrawerTier]);
+
+  const miniCheckScore = useMemo(() => {
+    return tierMiniChecks.filter(q => quizAnswers[q.id] === q.correctAnswer).length;
+  }, [tierMiniChecks, quizAnswers]);
+
   const speakPhrase = (text: string) => {
     soundFx.playTap(0.25);
-    multiAccentAudio.speakSingle(text, { accent: 'US', rate: 0.95 });
+    multiAccentAudio.speakSingle(text, { accent: 'US', rate: 0.94 });
   };
+
+  const openGrammarModal = (tier: ToeicTierLevel, tab: 'formulas' | 'quiz' | 'pairs' | 'paraphrase', nodeId?: string) => {
+    soundFx.playTap();
+    setGrammarDrawerTier(tier);
+    setActiveCheatsheetTab(tab);
+    setActiveGrammarNodeId(nodeId || null);
+    setQuizAnswers({});
+  };
+
+  const handleNodeClick = (tier: ToeicTierLevel, node: RoadmapNodeSpec, isUnlocked: boolean) => {
+    if (!isUnlocked) {
+      soundFx.playWrong();
+      return;
+    }
+    soundFx.playTap();
+    if (node.kind === 'guide') {
+      setGuidePart(node.focusPart || 1);
+      setActiveGuideNodeId(node.id);
+      setGuideOpen(true);
+    } else if (node.kind === 'vocab') {
+      onStartVocabSwipe(tier, node.id);
+    } else if (node.kind === 'grammar') {
+      openGrammarModal(tier, 'formulas', node.id);
+    } else if (node.kind === 'boss') {
+      onStartPartDrill({ tier, mode: 'boss', nodeId: node.id });
+    } else {
+      onStartPartDrill({
+        tier,
+        part: node.focusPart,
+        mode: node.focusPart === 5 ? 'sniper' : 'drill',
+        nodeId: node.id
+      });
+    }
+  };
+
+  const handleQuickEnrollNodeVocab = (e: React.MouseEvent, node: RoadmapNodeSpec) => {
+    e.stopPropagation();
+    if (!node.vocabIds || node.vocabIds.length === 0 || !onEnrollVocabBatch) return;
+    soundFx.playCorrect(2);
+    onEnrollVocabBatch(node.vocabIds, node.id);
+    setEnrolledFeedbackNode(node.id);
+    setTimeout(() => setEnrolledFeedbackNode(null), 2000);
+  };
+
+  const totalRoadmapNodes = TOEIC_ROADMAP_TIERS.reduce((sum, t) => sum + t.nodes.length, 0);
+  const completedCount = completedNodes.filter(id =>
+    TOEIC_ROADMAP_TIERS.some(t => t.nodes.some(n => n.id === id))
+  ).length;
 
   return (
     <div className="space-y-6">
+      {/* Progress Header Strip */}
+      <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="font-black text-base sm:text-lg text-slate-900 flex items-center gap-2">
+            <Target size={20} className="text-indigo-600" />
+            <span>Lộ Trình Chuẩn Đầu Ra TOEIC L&R Chi Tiết (40 Chặng)</span>
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Đã hoàn thành <strong>{completedCount}/{totalRoadmapNodes}</strong> chặng • Sở hữu <strong>{toeicLearnedCount}/{toeicVocabulary.length}</strong> từ TOEIC trong Thư viện cá nhân
+          </p>
+        </div>
+        <div className="w-full sm:w-48 space-y-1">
+          <div className="flex justify-between text-[11px] font-black text-indigo-700">
+            <span>Tiến độ Lộ trình</span>
+            <span>{Math.round((completedCount / Math.max(1, totalRoadmapNodes)) * 100)}%</span>
+          </div>
+          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-indigo-600 to-emerald-500 rounded-full transition-all"
+              style={{ width: `${Math.round((completedCount / Math.max(1, totalRoadmapNodes)) * 100)}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
       {/* Quick Reference Toolbox Banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <button
-          onClick={() => {
-            soundFx.playTap();
-            setActiveCheatsheetTab('formulas');
-            setGrammarDrawerTier(currentTier);
-          }}
+          onClick={() => { soundFx.playTap(); setGuidePart(1); setActiveGuideNodeId(null); setGuideOpen(true); }}
+          className="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white text-left flex items-center gap-3 shadow-md hover:opacity-95 transition-all active:scale-[0.98]"
+        >
+          <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
+            <Compass size={20} />
+          </div>
+          <div>
+            <h4 className="font-black text-xs">Hướng Dẫn Part 1 → 7</h4>
+            <p className="text-[11px] text-white/85">Quy trình & Giải nghĩa từng dạng</p>
+          </div>
+        </button>
+
+        <button
+          onClick={() => openGrammarModal(currentTier, 'formulas')}
           className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-indigo-400 text-left flex items-center gap-3 shadow-sm transition-all active:scale-[0.98]"
         >
           <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
             <BookMarked size={20} />
           </div>
           <div>
-            <h4 className="font-black text-xs text-slate-900">20 Công Thức Giải Nhanh 3s</h4>
-            <p className="text-[11px] text-slate-500">Mẹo bắt đáp án Part 5–6 tức thì</p>
+            <h4 className="font-black text-xs text-slate-900">20 Công Thức 3s Chi Tiết</h4>
+            <p className="text-[11px] text-slate-500">Kèm từng trường hợp & dịch Việt</p>
           </div>
         </button>
 
         <button
-          onClick={() => {
-            soundFx.playTap();
-            setActiveCheatsheetTab('pairs');
-            setGrammarDrawerTier(currentTier);
-          }}
+          onClick={() => openGrammarModal(currentTier, 'pairs')}
           className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-amber-400 text-left flex items-center gap-3 shadow-sm transition-all active:scale-[0.98]"
         >
           <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center flex-shrink-0">
@@ -192,11 +207,7 @@ export const ToeicRoadmapView: React.FC<ToeicRoadmapViewProps> = ({
         </button>
 
         <button
-          onClick={() => {
-            soundFx.playTap();
-            setActiveCheatsheetTab('paraphrase');
-            setGrammarDrawerTier(currentTier);
-          }}
+          onClick={() => openGrammarModal(currentTier, 'paraphrase')}
           className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-emerald-400 text-left flex items-center gap-3 shadow-sm transition-all active:scale-[0.98]"
         >
           <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
@@ -204,7 +215,7 @@ export const ToeicRoadmapView: React.FC<ToeicRoadmapViewProps> = ({
           </div>
           <div>
             <h4 className="font-black text-xs text-slate-900">Ma Trận Paraphrase ETS</h4>
-            <p className="text-[11px] text-slate-500">Từ khóa hay biến hình ở Part 3–7</p>
+            <p className="text-[11px] text-slate-500">Từ khóa biến hình Part 3–7</p>
           </div>
         </button>
       </div>
@@ -214,6 +225,7 @@ export const ToeicRoadmapView: React.FC<ToeicRoadmapViewProps> = ({
         {TOEIC_ROADMAP_TIERS.map(tierSpec => {
           const isUnlocked = tierSpec.tier <= currentTier;
           const isBossCleared = bossesDefeated.includes(tierSpec.tier);
+          const tierDoneNodes = tierSpec.nodes.filter(n => completedNodes.includes(n.id)).length;
 
           return (
             <div
@@ -221,105 +233,110 @@ export const ToeicRoadmapView: React.FC<ToeicRoadmapViewProps> = ({
               className={`rounded-3xl border-2 overflow-hidden transition-all ${
                 isUnlocked
                   ? 'border-slate-200 bg-white shadow-md'
-                  : 'border-slate-200/70 bg-slate-50/70 opacity-75'
+                  : 'border-slate-200/70 bg-slate-50/70 opacity-80'
               }`}
             >
               {/* Tier Banner Header */}
-              <div className={`p-4 sm:p-5 bg-gradient-to-r ${tierSpec.gradient} text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2`}>
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-sm font-black text-[10px] uppercase tracking-wider">
-                      {tierSpec.badge} • {tierSpec.scoreRange}
-                    </span>
-                    {isBossCleared && (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 font-black text-[10px] flex items-center gap-1">
-                        <Trophy size={11} /> ĐÃ CHINH PHỤC
+              <div className={`p-4 sm:p-5 bg-gradient-to-r ${tierSpec.gradient} text-white space-y-3`}>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-sm font-black text-[10px] uppercase tracking-wider">
+                        {tierSpec.badge} • {tierSpec.scoreRange}
                       </span>
-                    )}
-                    {!isUnlocked && (
-                      <span className="px-2 py-0.5 rounded-full bg-slate-950/40 text-white font-bold text-[10px] flex items-center gap-1">
-                        <Lock size={11} /> Hạ Boss Cấp {tierSpec.tier - 1} để mở
+                      <span className="px-2 py-0.5 rounded-full bg-black/25 text-white font-bold text-[10px]">
+                        {tierDoneNodes}/{tierSpec.nodes.length} chặng
                       </span>
-                    )}
+                      {isBossCleared && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 font-black text-[10px] flex items-center gap-1">
+                          <Trophy size={11} /> ĐÃ CHINH PHỤC
+                        </span>
+                      )}
+                      {!isUnlocked && (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-950/40 text-white font-bold text-[10px] flex items-center gap-1">
+                          <Lock size={11} /> Hạ Boss Cấp {tierSpec.tier - 1} để mở
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-lg sm:text-xl font-black tracking-tight">{tierSpec.title}</h3>
+                    <p className="text-xs text-white/90">{tierSpec.targetSubtitle}</p>
                   </div>
-                  <h3 className="text-lg sm:text-xl font-black tracking-tight">{tierSpec.title}</h3>
-                  <p className="text-xs text-white/90">{tierSpec.targetSubtitle}</p>
+
+                  {isUnlocked && (
+                    <button
+                      onClick={() => {
+                        soundFx.playTap();
+                        onStartPartDrill({
+                          tier: tierSpec.tier,
+                          mode: 'sniper',
+                          part: 5,
+                          nodeId: `${tierSpec.tier}_quick_sniper`
+                        });
+                      }}
+                      className="self-start sm:self-center px-3.5 py-2 rounded-xl bg-white text-slate-900 font-black text-xs shadow-md hover:bg-amber-50 flex items-center gap-1.5 active:scale-95 transition-all flex-shrink-0"
+                    >
+                      <Zap size={14} className="text-amber-500 fill-amber-500" />
+                      <span>Bắn Tỉa Part 5</span>
+                    </button>
+                  )}
                 </div>
 
-                {isUnlocked && (
-                  <button
-                    onClick={() => {
-                      soundFx.playTap();
-                      onStartPartDrill({
-                        tier: tierSpec.tier,
-                        mode: 'sniper',
-                        part: 5,
-                        nodeId: `${tierSpec.tier}_quick_sniper`
-                      });
-                    }}
-                    className="self-start sm:self-center px-3.5 py-2 rounded-xl bg-white text-slate-900 font-black text-xs shadow-md hover:bg-amber-50 flex items-center gap-1.5 active:scale-95 transition-all flex-shrink-0"
-                  >
-                    <Zap size={14} className="text-amber-500 fill-amber-500" />
-                    <span>Bắn Tỉa Part 5</span>
-                  </button>
-                )}
+                {/* Exit Outcome Standard Strip */}
+                <div className="p-3 rounded-2xl bg-black/20 backdrop-blur-sm border border-white/15 space-y-1.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-2 font-black text-[11px]">
+                    <span className="text-amber-300">🎓 Chuẩn Đầu Ra Cấp {tierSpec.tier}:</span>
+                    <span className="px-2 py-0.5 rounded bg-white/15">Listening ≥ {tierSpec.exitStandard.minListening}</span>
+                    <span className="px-2 py-0.5 rounded bg-white/15">Reading ≥ {tierSpec.exitStandard.minReading}</span>
+                    <span className="px-2 py-0.5 rounded bg-white/15">Part ≥ {tierSpec.exitStandard.minPartAccuracyPct}%</span>
+                    <span className="px-2 py-0.5 rounded bg-white/15">Part 5 ≤ {tierSpec.exitStandard.maxPart5Seconds}s/câu</span>
+                    <span className={`px-2 py-0.5 rounded ${toeicLearnedCount >= tierSpec.exitStandard.minToeicWords ? 'bg-emerald-400 text-slate-950' : 'bg-white/15'}`}>
+                      Từ vựng: {Math.min(toeicLearnedCount, tierSpec.exitStandard.minToeicWords)}/{tierSpec.exitStandard.minToeicWords}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-white/90 leading-relaxed">{tierSpec.exitStandard.outcomeSummaryVi}</p>
+                </div>
               </div>
 
-              {/* Winding Skill Nodes */}
+              {/* 8 Sequential Skill Nodes */}
               <div className="p-4 sm:p-6 space-y-3">
                 {tierSpec.nodes.map((node, idx) => {
                   const isCompleted = completedNodes.includes(node.id);
                   const isBoss = node.kind === 'boss';
-                  const offsetClass = idx % 2 === 1 ? 'sm:ml-8' : 'sm:mr-8';
+                  const offsetClass = idx % 2 === 1 ? 'sm:ml-6' : 'sm:mr-6';
 
                   const nodeIcon =
+                    node.kind === 'guide' ? <Compass size={18} /> :
                     node.kind === 'vocab' ? <Flame size={18} /> :
                     node.kind === 'grammar' ? <BookMarked size={18} /> :
                     node.kind === 'listening' ? <Headphones size={18} /> :
                     node.kind === 'reading' ? <BookOpen size={18} /> :
                     <Shield size={18} />;
 
-                  const handleNodeClick = () => {
-                    if (!isUnlocked) {
-                      soundFx.playWrong();
-                      return;
-                    }
-                    soundFx.playTap();
-                    if (node.kind === 'vocab') {
-                      onStartVocabSwipe(tierSpec.tier, node.id);
-                    } else if (node.kind === 'grammar') {
-                      setActiveCheatsheetTab('formulas');
-                      setGrammarDrawerTier(tierSpec.tier);
-                    } else if (node.kind === 'boss') {
-                      onStartPartDrill({ tier: tierSpec.tier, mode: 'boss', nodeId: node.id });
-                    } else {
-                      onStartPartDrill({
-                        tier: tierSpec.tier,
-                        part: node.focusPart,
-                        mode: node.focusPart === 5 ? 'sniper' : 'drill',
-                        nodeId: node.id
-                      });
-                    }
-                  };
-
                   return (
-                    <button
+                    <div
                       key={node.id}
-                      disabled={!isUnlocked}
-                      onClick={handleNodeClick}
-                      className={`w-full ${offsetClass} p-3.5 sm:p-4 rounded-2xl border-2 text-left flex items-center justify-between gap-3 transition-all ${
+                      onClick={() => handleNodeClick(tierSpec.tier, node, isUnlocked)}
+                      role="button"
+                      tabIndex={isUnlocked ? 0 : -1}
+                      onKeyDown={e => {
+                        if ((e.key === 'Enter' || e.key === ' ') && isUnlocked) {
+                          e.preventDefault();
+                          handleNodeClick(tierSpec.tier, node, isUnlocked);
+                        }
+                      }}
+                      className={`w-full ${offsetClass} p-3.5 sm:p-4 rounded-2xl border-2 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all ${
                         !isUnlocked
                           ? 'bg-slate-100 border-slate-200 cursor-not-allowed'
                           : isBoss
                           ? isCompleted
-                            ? 'bg-amber-50 border-amber-400 shadow-sm'
-                            : 'bg-gradient-to-r from-rose-50 to-amber-50 border-rose-300 hover:border-rose-500 shadow-sm active:scale-[0.99]'
+                            ? 'bg-amber-50 border-amber-400 shadow-sm cursor-pointer'
+                            : 'bg-gradient-to-r from-rose-50 to-amber-50 border-rose-300 hover:border-rose-500 shadow-sm cursor-pointer'
                           : isCompleted
-                          ? 'bg-emerald-50/60 border-emerald-300 hover:border-emerald-500 active:scale-[0.99]'
-                          : 'bg-white border-slate-200 hover:border-indigo-500 hover:shadow-md active:scale-[0.99]'
+                          ? 'bg-emerald-50/60 border-emerald-300 hover:border-emerald-500 cursor-pointer'
+                          : 'bg-white border-slate-200 hover:border-indigo-500 hover:shadow-md cursor-pointer'
                       }`}
                     >
-                      <div className="flex items-center gap-3.5">
+                      <div className="flex items-start sm:items-center gap-3.5">
                         <div
                           className={`w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0 font-black ${
                             !isUnlocked
@@ -328,6 +345,8 @@ export const ToeicRoadmapView: React.FC<ToeicRoadmapViewProps> = ({
                               ? 'bg-emerald-500 text-white shadow-sm'
                               : isBoss
                               ? 'bg-gradient-to-tr from-rose-600 to-amber-500 text-white shadow-md animate-pulse'
+                              : node.kind === 'guide'
+                              ? 'bg-sky-100 text-sky-700'
                               : 'bg-indigo-100 text-indigo-700'
                           }`}
                         >
@@ -335,33 +354,52 @@ export const ToeicRoadmapView: React.FC<ToeicRoadmapViewProps> = ({
                         </div>
 
                         <div>
-                          <div className="flex items-center gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[10px] font-black text-slate-400">#{idx + 1}</span>
                             <h4 className="font-black text-sm text-slate-900">{node.label}</h4>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[10px]">
+                              {node.outcomeTagVi}
+                            </span>
                             {isBoss && (
                               <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white font-black text-[10px]">
                                 BOSS 3 MẠNG
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-slate-500 mt-0.5">{node.desc}</p>
+                          <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{node.desc}</p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 flex-shrink-0">
+                      <div className="flex items-center gap-2 self-end sm:self-center flex-shrink-0">
+                        {isUnlocked && node.kind === 'vocab' && node.vocabIds && onEnrollVocabBatch && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleQuickEnrollNodeVocab(e, node)}
+                            className={`px-2.5 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1 border transition-all ${
+                              enrolledFeedbackNode === node.id
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                            }`}
+                            title="Thêm toàn bộ từ chặng này vào Thư viện để ôn mỗi ngày"
+                          >
+                            <PlusCircle size={13} />
+                            <span>{enrolledFeedbackNode === node.id ? 'Đã lưu Thư viện ✓' : `Lưu ${node.vocabIds.length} từ`}</span>
+                          </button>
+                        )}
                         {isUnlocked && (
-                          <span className={`text-xs font-black px-2.5 py-1 rounded-xl ${
+                          <span className={`text-xs font-black px-2.5 py-1.5 rounded-xl ${
                             isCompleted
                               ? 'bg-emerald-100 text-emerald-800'
                               : isBoss
                               ? 'bg-rose-600 text-white'
                               : 'bg-indigo-600 text-white'
                           }`}>
-                            {isCompleted ? 'Ôn lại' : isBoss ? 'Đấu Trùm' : 'Học ngay'}
+                            {isCompleted ? 'Ôn lại' : isBoss ? 'Đấu Trùm' : node.kind === 'guide' ? 'Xem hướng dẫn' : 'Học ngay'}
                           </span>
                         )}
                         <ChevronRight size={16} className="text-slate-400" />
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -370,7 +408,7 @@ export const ToeicRoadmapView: React.FC<ToeicRoadmapViewProps> = ({
         })}
       </div>
 
-      {/* Grammar Formula / Confusing Pairs / Paraphrase Modal Drawer */}
+      {/* Grammar Formula / Mini-Quiz / Confusing Pairs / Paraphrase Modal Drawer */}
       <AnimatePresence>
         {grammarDrawerTier && (
           <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
@@ -384,10 +422,10 @@ export const ToeicRoadmapView: React.FC<ToeicRoadmapViewProps> = ({
               <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50">
                 <div>
                   <h3 className="font-black text-base sm:text-lg text-slate-900">
-                    Cẩm Nang Giải Nhanh TOEIC (Tới Cấp {grammarDrawerTier})
+                    Cẩm Nang Ngữ Pháp Từng Trường Hợp (Cấp {grammarDrawerTier})
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Bấm biểu tượng loa để nghe câu mẫu & ghi nhớ quy tắc trong 3 giây
+                    Mỗi quy tắc kèm đủ trường hợp biến thể & dịch nghĩa tiếng Việt chi tiết
                   </p>
                 </div>
                 <button
@@ -401,9 +439,10 @@ export const ToeicRoadmapView: React.FC<ToeicRoadmapViewProps> = ({
               {/* Tab Switcher */}
               <div className="px-4 pt-3 flex gap-1.5 border-b border-slate-100 pb-3 overflow-x-auto">
                 {[
-                  { id: 'formulas', label: `⚡ Công Thức 3s (${tierFormulas.length})` },
+                  { id: 'formulas', label: `⚡ Công Thức Chi Tiết (${tierFormulas.length})` },
+                  { id: 'quiz', label: `✅ Mini-Quiz Xác Nhận (${tierMiniChecks.length})` },
                   { id: 'pairs', label: `⚠️ Cặp Từ Dễ Nhầm (${CONFUSING_PAIRS.length})` },
-                  { id: 'paraphrase', label: `🔄 Ma Trận Paraphrase (${PARAPHRASE_MATRIX.length})` }
+                  { id: 'paraphrase', label: `🔄 Paraphrase (${PARAPHRASE_MATRIX.length})` }
                 ].map(t => (
                   <button
                     key={t.id}
@@ -420,9 +459,9 @@ export const ToeicRoadmapView: React.FC<ToeicRoadmapViewProps> = ({
               </div>
 
               {/* Scrollable Body */}
-              <div className="p-4 sm:p-5 overflow-y-auto space-y-3 flex-1">
+              <div className="p-4 sm:p-5 overflow-y-auto space-y-3.5 flex-1">
                 {activeCheatsheetTab === 'formulas' && tierFormulas.map(f => (
-                  <div key={f.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-2">
+                  <div key={f.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 font-black text-[10px]">
                         Cấp {f.tier}
@@ -442,11 +481,90 @@ export const ToeicRoadmapView: React.FC<ToeicRoadmapViewProps> = ({
                     <p className="text-xs font-mono bg-white p-2 rounded-lg border border-slate-200 text-indigo-700">
                       {f.formulaPattern}
                     </p>
-                    <p className="text-xs text-slate-600 leading-relaxed">{f.explanationVi}</p>
-                    <p className="text-xs text-slate-800 italic">Ví dụ: {f.exampleSentence}</p>
+                    <p className="text-xs text-slate-700 leading-relaxed">{f.explanationVi}</p>
+                    <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-xs space-y-1">
+                      <p className="italic text-slate-900 font-semibold">Ví dụ: {f.exampleSentence}</p>
+                      {f.exampleVi && <p className="text-emerald-800 font-semibold">🇻🇳 Dịch: {f.exampleVi}</p>}
+                    </div>
+
+                    {/* Case-by-case breakdown */}
+                    {f.cases && f.cases.length > 0 && (
+                      <div className="space-y-1.5 pt-1">
+                        <p className="text-[11px] font-black text-indigo-800 uppercase tracking-wider">
+                          Phân tích từng trường hợp:
+                        </p>
+                        {f.cases.map((c, cIdx) => (
+                          <div key={cIdx} className="p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200/80 text-xs space-y-0.5">
+                            <p className="font-bold text-indigo-950">{c.conditionVi}</p>
+                            <p className="italic text-slate-800">• {c.exampleEn}</p>
+                            <p className="text-emerald-800">🇻🇳 {c.exampleVi}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
                     <p className="text-[11px] text-rose-600 font-bold">⚠️ Bẫy thường gặp: {f.commonTrap}</p>
                   </div>
                 ))}
+
+                {activeCheatsheetTab === 'quiz' && (
+                  <div className="space-y-4">
+                    <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-between text-xs">
+                      <span className="font-bold text-indigo-900">
+                        Trả lời đúng ≥ 2/3 câu để xác nhận hoàn thành chặng Ngữ pháp Cấp {grammarDrawerTier}!
+                      </span>
+                      <span className="font-black text-indigo-700">
+                        Đúng: {miniCheckScore}/{tierMiniChecks.length}
+                      </span>
+                    </div>
+
+                    {tierMiniChecks.map((q, qIdx) => {
+                      const chosen = quizAnswers[q.id];
+                      const answered = chosen !== undefined;
+                      const isRight = chosen === q.correctAnswer;
+                      return (
+                        <div key={q.id} className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2.5">
+                          <p className="text-xs sm:text-sm font-black text-slate-900">
+                            Câu {qIdx + 1}: {q.question}
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {q.options.map((opt, oIdx) => {
+                              let cls = 'bg-slate-50 border-slate-200 text-slate-700 hover:border-indigo-400';
+                              if (answered) {
+                                if (oIdx === q.correctAnswer) cls = 'bg-emerald-50 border-emerald-500 text-emerald-900 font-black';
+                                else if (oIdx === chosen) cls = 'bg-rose-50 border-rose-500 text-rose-900';
+                              }
+                              return (
+                                <button
+                                  key={oIdx}
+                                  disabled={answered}
+                                  onClick={() => {
+                                    if (oIdx === q.correctAnswer) soundFx.playCorrect(2);
+                                    else soundFx.playWrong();
+                                    const next = { ...quizAnswers, [q.id]: oIdx };
+                                    setQuizAnswers(next);
+                                    const rightTotal = tierMiniChecks.filter(chk => next[chk.id] === chk.correctAnswer).length;
+                                    if (Object.keys(next).length === tierMiniChecks.length && rightTotal >= 2 && activeGrammarNodeId && onCompleteNode) {
+                                      onCompleteNode(activeGrammarNodeId);
+                                    }
+                                  }}
+                                  className={`p-2.5 rounded-xl border text-left text-xs font-bold transition-all ${cls}`}
+                                >
+                                  {opt}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {answered && (
+                            <div className={`p-2.5 rounded-xl text-xs ${isRight ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-950'}`}>
+                              <strong>{isRight ? '✅ Chính xác:' : '💡 Giải thích:'}</strong> {q.explanationVi}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {activeCheatsheetTab === 'pairs' && CONFUSING_PAIRS.map(p => (
                   <div key={p.id} className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
@@ -505,25 +623,60 @@ export const ToeicRoadmapView: React.FC<ToeicRoadmapViewProps> = ({
                 >
                   Đóng
                 </button>
-                <button
-                  onClick={() => {
-                    const t = grammarDrawerTier;
-                    setGrammarDrawerTier(null);
-                    onStartPartDrill({ tier: t, part: 5, mode: 'sniper', nodeId: `t${t}_gram` });
-                  }}
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md active:scale-95 transition-all"
-                >
-                  Thực hành Bắn Tỉa Part 5 ngay →
-                </button>
+                <div className="flex items-center gap-2">
+                  {activeCheatsheetTab !== 'quiz' && (
+                    <button
+                      onClick={() => setActiveCheatsheetTab('quiz')}
+                      className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs"
+                    >
+                      Làm Mini-Quiz →
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      const t = grammarDrawerTier;
+                      setGrammarDrawerTier(null);
+                      onStartPartDrill({ tier: t, part: 5, mode: 'sniper', nodeId: activeGrammarNodeId || `t${t}_gram` });
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md active:scale-95 transition-all"
+                  >
+                    Bắn Tỉa Part 5 →
+                  </button>
+                </div>
               </div>
             </motion.div>
           </div>
         )}
       </AnimatePresence>
 
-      {/* Quick TOEIC Vocab Preview Count */}
+      {/* Part 1–7 Tactical Guide Modal */}
+      <ToeicPartGuideModal
+        isOpen={guideOpen}
+        initialPart={guidePart}
+        onClose={() => {
+          if (activeGuideNodeId && onCompleteNode) {
+            onCompleteNode(activeGuideNodeId);
+          }
+          setGuideOpen(false);
+          setActiveGuideNodeId(null);
+        }}
+        onPracticePart={(part) => {
+          if (activeGuideNodeId && onCompleteNode) {
+            onCompleteNode(activeGuideNodeId);
+          }
+          setGuideOpen(false);
+          onStartPartDrill({
+            tier: currentTier,
+            part,
+            mode: part === 5 ? 'sniper' : 'drill',
+            nodeId: activeGuideNodeId || `guide_p${part}`
+          });
+        }}
+      />
+
+      {/* Footer Telemetry Note */}
       <div className="text-center text-[11px] text-slate-400">
-        Kho dữ liệu TOEIC ETS tích hợp {toeicVocabulary.length} từ chuyên ngành & 20 công thức giải nhanh 3 giây.
+        Lộ trình TOEIC L&R Chuẩn Đầu Ra: {totalRoadmapNodes} chặng chi tiết • {toeicVocabulary.length} từ chuyên ngành • Cẩm nang Part 1–7.
       </div>
     </div>
   );

@@ -31,9 +31,10 @@ import {
 } from '../types';
 import { TOEIC_PART_DRILLS } from '../data/toeicPartDrills';
 import { TOEIC_MOCK_EXAMS } from '../data/toeicExams';
-import { ToeicQuestionItem } from '../data/toeicTypes';
+import { ToeicQuestionItem, ToeicVocabTakeaway } from '../data/toeicTypes';
 import { ToeicPart1Scene } from './ToeicPart1Scene';
 import { ToeicGraphicCard } from './ToeicGraphicCard';
+import { ToeicExplanationPanel } from './ToeicExplanationPanel';
 import { multiAccentAudio } from '../utils/multiAccentAudio';
 import { soundFx } from '../utils/soundFx';
 import { triggerConfetti } from '../utils/confetti';
@@ -49,6 +50,7 @@ interface ToeicPartTrainerProps {
   roadmapNodeId?: string;
   onUpdateProgress: (partial: Partial<UserProgress>) => void;
   onAddWeakness?: (w: WeaknessItem) => void;
+  onSaveVocabToLibrary?: (item: ToeicVocabTakeaway) => void;
 }
 
 const TRAP_LABELS: Record<ToeicTrapType, string> = {
@@ -70,7 +72,8 @@ export const ToeicPartTrainer: React.FC<ToeicPartTrainerProps> = ({
   initialMode = 'drill',
   roadmapNodeId,
   onUpdateProgress,
-  onAddWeakness
+  onAddWeakness,
+  onSaveVocabToLibrary
 }) => {
   const [mode, setMode] = useState<'drill' | 'sniper' | 'boss'>(initialMode);
   const [selectedPart, setSelectedPart] = useState<ToeicPartNumber | 'all'>(
@@ -689,15 +692,25 @@ export const ToeicPartTrainer: React.FC<ToeicPartTrainerProps> = ({
 
                 {/* Dialogue Turns Indicator or Script Transcript */}
                 {showTranscript && (
-                  <div className="p-3 rounded-xl bg-white/10 text-xs leading-relaxed space-y-1.5 max-h-40 overflow-y-auto">
+                  <div className="p-3 rounded-xl bg-white/10 text-xs leading-relaxed space-y-2 max-h-48 overflow-y-auto">
                     {currentQuestion.dialogueTurns ? (
                       currentQuestion.dialogueTurns.map((t, tIdx) => (
-                        <p key={tIdx} className={activeTurnIdx === tIdx ? 'text-amber-300 font-bold' : 'text-slate-200'}>
-                          <span className="font-black text-indigo-300">{t.speaker} ({t.accent}):</span> {t.text}
-                        </p>
+                        <div key={tIdx} className="space-y-0.5">
+                          <p className={activeTurnIdx === tIdx ? 'text-amber-300 font-bold' : 'text-slate-200'}>
+                            <span className="font-black text-indigo-300">{t.speaker} ({t.accent}):</span> {t.text}
+                          </p>
+                          {t.textVi && (
+                            <p className="text-[11px] text-emerald-300/90 pl-2">🇻🇳 {t.textVi}</p>
+                          )}
+                        </div>
                       ))
                     ) : (
-                      <p className="text-slate-200">{currentQuestion.audioScript}</p>
+                      <div className="space-y-1">
+                        <p className="text-slate-200">{currentQuestion.audioScript}</p>
+                        {currentQuestion.audioScriptVi && (
+                          <p className="text-emerald-300/90 text-[11px]">🇻🇳 {currentQuestion.audioScriptVi}</p>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
@@ -782,44 +795,27 @@ export const ToeicPartTrainer: React.FC<ToeicPartTrainerProps> = ({
               })}
             </div>
 
-            {/* Instant 3-Second Rule Feedback & AI Explainer */}
+            {/* Instant Case-by-Case Explanation, Bilingual Translation & Library Save */}
             {selectedOption !== null && (
               <motion.div
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5"
+                className="space-y-3"
               >
-                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-black text-amber-950">
-                  ⚡ Mẹo 3 giây: {currentQuestion.quickRule3s}
-                </div>
-                <p className="text-xs text-slate-700 leading-relaxed">{currentQuestion.explanationVi}</p>
-                {currentQuestion.paraphraseNote && (
-                  <p className="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg inline-block">
-                    🔄 Paraphrase: {currentQuestion.paraphraseNote}
-                  </p>
-                )}
+                <ToeicExplanationPanel
+                  question={currentQuestion}
+                  userSelectedIdx={selectedOption}
+                  progress={progress}
+                  onSaveVocabToLibrary={onSaveVocabToLibrary}
+                  aiExplain={aiExplain}
+                  loadingAi={loadingAi}
+                  onAskAi={handleAskAI}
+                />
 
-                {aiExplain && (
-                  <div className="p-3 rounded-xl bg-white border border-indigo-200 text-xs space-y-1 text-slate-700">
-                    <p className="font-black text-indigo-700">🤖 Phân tích từ Gia sư AI:</p>
-                    <p>{aiExplain.whyCorrect}</p>
-                    {aiExplain.distractorAnalysis && <p className="text-slate-600">{aiExplain.distractorAnalysis}</p>}
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <button
-                    onClick={handleAskAI}
-                    disabled={loadingAi}
-                    className="px-3 py-2.5 rounded-xl bg-white border border-indigo-200 hover:bg-indigo-50 text-indigo-700 font-bold text-xs flex items-center gap-1.5"
-                  >
-                    <Bot size={15} />
-                    <span>{loadingAi ? 'AI đang phân tích...' : 'Hỏi Gia Sư AI'}</span>
-                  </button>
-
+                <div className="flex justify-end">
                   <button
                     onClick={handleNext}
-                    className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md active:scale-95 transition-all"
+                    className="px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs sm:text-sm shadow-md active:scale-95 transition-all"
                   >
                     {currentIndex < deck.length - 1 ? 'Câu tiếp theo →' : 'Hoàn tất chặng ✓'}
                   </button>

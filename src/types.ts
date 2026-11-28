@@ -189,6 +189,9 @@ export interface SrsWordItem {
   nextReviewDate: number; // timestamp
   lapses: number;
   state: 'new' | 'learning' | 'review' | 'mastered';
+  learnedAt?: number; // First time added to library
+  lastReviewGrade?: number; // 1..5
+  sourceTag?: string; // e.g. 'toeic_tier_2' | 'part_drill' | 'swipe' | 'custom'
 }
 
 export type CardRarity = 'SSR' | 'SR' | 'R' | 'N';
@@ -305,6 +308,9 @@ export interface UserProgress {
   lastActivity: {
     [wordId: number]: number; // Timestamp
   };
+  vocabLearnedDates?: {
+    [wordId: number]: number; // First learned / saved timestamp
+  };
   srsData?: {
     [wordId: number]: SrsWordItem;
   };
@@ -368,6 +374,7 @@ export const INITIAL_PROGRESS: UserProgress = {
   knownWords: [],
   topicProgress: {},
   lastActivity: {},
+  vocabLearnedDates: {},
   srsData: {},
   vstepHistory: [],
   xp: 0,

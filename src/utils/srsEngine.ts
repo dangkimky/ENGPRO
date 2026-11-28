@@ -11,6 +11,75 @@ export interface WordReviewState {
   repetitionCount?: number;
   easeFactor?: number;
   srsState?: 'new' | 'learning' | 'review' | 'mastered';
+  learnedAt?: number;
+  lapses?: number;
+  lastReviewGrade?: number;
+}
+
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const EIGHT_HOURS_MS = 8 * 60 * 60 * 1000;
+const THREE_DAYS_MS = 3 * ONE_DAY_MS;
+
+function evaluateWordRetention(
+  word: Word,
+  lastTime: number,
+  srsItem: SrsWordItem | undefined,
+  now: number,
+  fallbackLearnedAt?: number
+): WordReviewState & { priorityScore: number; reviewedRecently: boolean; isOverdue: boolean } {
+  const msSince = Math.max(0, now - lastTime);
+  const daysSince = msSince / ONE_DAY_MS;
+  const reviewedRecently = msSince < EIGHT_HOURS_MS;
+
+  const ease = srsItem?.easeFactor || 2.5;
+  const stability = Math.max(0.5, (srsItem?.interval || 1) * (ease / 2.5));
+
+  // Ebbinghaus retention: R = e^(-t / S)
+  const retention = Math.max(0.05, Math.min(1.0, Math.exp(-daysSince / stability)));
+  const retentionPct = Math.round(retention * 100);
+
+  let isOverdue = false;
+  let overdueDays = 0;
+  if (srsItem?.nextReviewDate) {
+    if (now >= srsItem.nextReviewDate) {
+      isOverdue = true;
+      overdueDays = (now - srsItem.nextReviewDate) / ONE_DAY_MS;
+    }
+  } else if (daysSince >= 1) {
+    isOverdue = true;
+    overdueDays = daysSince - 1;
+  }
+
+  let urgency: 'high' | 'medium' | 'low' = 'low';
+  if (isOverdue || daysSince >= 2 || retentionPct < 55 || (srsItem?.lapses || 0) >= 1) {
+    urgency = 'high';
+  } else if (daysSince >= 1 || retentionPct < 75) {
+    urgency = 'medium';
+  }
+
+  const lapsePenalty = (srsItem?.lapses || 0) * 15;
+  let priorityScore = (100 - retentionPct) + (overdueDays * 20) + lapsePenalty;
+  if (reviewedRecently && (srsItem?.lastReviewGrade || 4) >= 3) {
+    priorityScore -= 200;
+  }
+
+  return {
+    word,
+    daysSinceLastReview: Number(daysSince.toFixed(1)),
+    memoryRetention: retentionPct,
+    urgencyLevel: urgency,
+    nextReviewDate: srsItem?.nextReviewDate,
+    scheduledIntervalDays: srsItem?.interval,
+    repetitionCount: srsItem?.repetitions || 0,
+    easeFactor: srsItem?.easeFactor || 2.5,
+    srsState: srsItem?.state || 'learning',
+    learnedAt: srsItem?.learnedAt || fallbackLearnedAt,
+    lapses: srsItem?.lapses || 0,
+    lastReviewGrade: srsItem?.lastReviewGrade,
+    priorityScore,
+    reviewedRecently,
+    isOverdue
+  };
 }
 
 /**
@@ -20,10 +89,10 @@ export interface WordReviewState {
 export function calculateNextSrsState(
   wordId: number,
   grade: number, // 1 (blackout) to 5 (flawless without hints)
-  currentSrs?: SrsWordItem
+  currentSrs?: SrsWordItem,
+  sourceTag?: string
 ): SrsWordItem {
   const now = Date.now();
-  const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
   let repetitions = currentSrs?.repetitions || 0;
   let easeFactor = currentSrs?.easeFactor || 2.5;
@@ -39,11 +108,9 @@ export function calculateNextSrsState(
       interval = Math.max(1, Math.round(interval * easeFactor));
     }
     repetitions += 1;
-    // SM-2 Formula: EF' = EF + (0.1 - (5 - grade) * (0.08 + (5 - grade) * 0.02))
     easeFactor = easeFactor + (0.1 - (5 - grade) * (0.08 + (5 - grade) * 0.02));
     if (easeFactor < 1.3) easeFactor = 1.3;
   } else {
-    // Forgot or needed full reveal
     repetitions = 0;
     interval = 1;
     lapses += 1;
@@ -66,7 +133,10 @@ export function calculateNextSrsState(
     lastReviewed: now,
     nextReviewDate,
     lapses,
-    state
+    state,
+    learnedAt: currentSrs?.learnedAt || now,
+    lastReviewGrade: grade,
+    sourceTag: sourceTag || currentSrs?.sourceTag
   };
 }
 
@@ -87,79 +157,155 @@ export function getDueForReviewWords(
   }
 
   const now = Date.now();
-  const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-  const EIGHT_HOURS_MS = 8 * 60 * 60 * 1000;
+  const learnedSet = new Set(learnedWordIds);
+  const scoredWords: (WordReviewState & { priorityScore: number })[] = [];
 
-  // Filter to only words the user actually has in their learned library
-  const learnedMap = new Map<number, Word>();
-  allVocabulary.forEach(w => {
-    if (learnedWordIds.includes(w.id)) {
-      learnedMap.set(w.id, w);
-    }
-  });
+  for (const word of allVocabulary) {
+    if (!learnedSet.has(word.id)) continue;
+    const srsItem = srsDataMap[word.id];
+    const lastTime = srsItem?.lastReviewed || lastActivityMap[word.id] || (now - ONE_DAY_MS * 2);
+    const evaluated = evaluateWordRetention(word, lastTime, srsItem, now);
+    scoredWords.push(evaluated);
+  }
 
-  const scoredWords: (WordReviewState & { priorityScore: number; reviewedRecently: boolean })[] = [];
-
-  learnedMap.forEach((word, wordId) => {
-    const srsItem = srsDataMap[wordId];
-    const lastTime = srsItem?.lastReviewed || lastActivityMap[wordId] || (now - ONE_DAY_MS * 2);
-    const msSince = Math.max(0, now - lastTime);
-    const daysSince = msSince / ONE_DAY_MS;
-    const reviewedRecently = msSince < EIGHT_HOURS_MS;
-
-    const ease = srsItem?.easeFactor || 2.5;
-    const stability = Math.max(0.5, (srsItem?.interval || 1) * (ease / 2.5));
-
-    // Ebbinghaus retention: R = e^(-t / S)
-    const retention = Math.max(0.05, Math.min(1.0, Math.exp(-daysSince / stability)));
-    const retentionPct = Math.round(retention * 100);
-
-    let isOverdue = false;
-    let overdueDays = 0;
-    if (srsItem?.nextReviewDate) {
-      if (now >= srsItem.nextReviewDate) {
-        isOverdue = true;
-        overdueDays = (now - srsItem.nextReviewDate) / ONE_DAY_MS;
-      }
-    } else if (daysSince >= 1) {
-      isOverdue = true;
-      overdueDays = daysSince - 1;
-    }
-
-    let urgency: 'high' | 'medium' | 'low' = 'low';
-    if (isOverdue || daysSince >= 2 || retentionPct < 50) {
-      urgency = 'high';
-    } else if (daysSince >= 1 || retentionPct < 75) {
-      urgency = 'medium';
-    }
-
-    // High priority score: Overdue words first, then lowest retention
-    let priorityScore = (100 - retentionPct) + (overdueDays * 20);
-    if (reviewedRecently) {
-      // Significantly demote recently reviewed words to allow other words in the library to cycle through
-      priorityScore -= 200;
-    }
-
-    scoredWords.push({
-      word,
-      daysSinceLastReview: Number(daysSince.toFixed(1)),
-      memoryRetention: retentionPct,
-      urgencyLevel: urgency,
-      nextReviewDate: srsItem?.nextReviewDate,
-      scheduledIntervalDays: srsItem?.interval,
-      repetitionCount: srsItem?.repetitions || 0,
-      easeFactor: srsItem?.easeFactor || 2.5,
-      srsState: srsItem?.state || 'learning',
-      priorityScore,
-      reviewedRecently
-    });
-  });
-
-  // Sort: highest priority score first (most urgent, overdue, forgotten)
   scoredWords.sort((a, b) => b.priorityScore - a.priorityScore);
+  return scoredWords.slice(0, limit).map(({ priorityScore, ...rest }) => rest);
+}
 
-  // Return the top N due words
-  return scoredWords.slice(0, limit).map(({ priorityScore, reviewedRecently, ...rest }) => rest);
+export interface DailyReviewBuckets {
+  allStates: WordReviewState[];
+  recentlyLearned: WordReviewState[];
+  forgettingRisk: WordReviewState[];
+  masteredWords: WordReviewState[];
+  smartDailyMix: WordReviewState[];
+}
+
+export interface MemoryHealthSummary {
+  totalInLibrary: number;
+  recentCount: number;
+  forgettingRiskCount: number;
+  masteredCount: number;
+  averageRetentionPct: number;
+}
+
+/**
+ * Separates user's learned library into:
+ * 1) recentlyLearned: newly learned within 72h needing short-term consolidation
+ * 2) forgettingRisk: overdue, low Ebbinghaus retention (<65%), or previous lapses >= 1
+ * 3) smartDailyMix: curated 60% forgetting-risk + 40% recent words for daily review
+ */
+export function getDailyReviewBuckets(
+  allVocabulary: Word[],
+  learnedWordIds: number[] = [],
+  lastActivityMap: { [wordId: number]: number } = {},
+  srsDataMap: { [wordId: number]: SrsWordItem } = {},
+  vocabLearnedDates: { [wordId: number]: number } = {},
+  mixLimit = 12,
+  now = Date.now()
+): DailyReviewBuckets {
+  if (!learnedWordIds.length) {
+    return {
+      allStates: [],
+      recentlyLearned: [],
+      forgettingRisk: [],
+      masteredWords: [],
+      smartDailyMix: []
+    };
+  }
+
+  const learnedSet = new Set(learnedWordIds);
+  const allEvaluated: ReturnType<typeof evaluateWordRetention>[] = [];
+
+  for (const word of allVocabulary) {
+    if (!learnedSet.has(word.id)) continue;
+    const srsItem = srsDataMap[word.id];
+    const learnedTimestamp = srsItem?.learnedAt || vocabLearnedDates[word.id] || lastActivityMap[word.id];
+    const lastTime = srsItem?.lastReviewed || lastActivityMap[word.id] || learnedTimestamp || (now - ONE_DAY_MS * 2);
+    allEvaluated.push(evaluateWordRetention(word, lastTime, srsItem, now, learnedTimestamp));
+  }
+
+  const forgettingRisk = allEvaluated
+    .filter(
+      item =>
+        item.isOverdue ||
+        item.memoryRetention < 65 ||
+        (item.lapses || 0) >= 1 ||
+        (item.lastReviewGrade !== undefined && item.lastReviewGrade < 3)
+    )
+    .sort((a, b) => b.priorityScore - a.priorityScore);
+
+  const recentlyLearned = allEvaluated
+    .filter(item => {
+      const addedAt = item.learnedAt || lastActivityMap[item.word.id];
+      const isWithinWindow = addedAt ? now - addedAt <= THREE_DAYS_MS : false;
+      return isWithinWindow && item.srsState !== 'mastered';
+    })
+    .sort((a, b) => (b.learnedAt || 0) - (a.learnedAt || 0));
+
+  const masteredWords = allEvaluated.filter(item => item.srsState === 'mastered');
+
+  // Build balanced daily review mix (~60% at-risk, ~40% recent, backfilling any remaining slots)
+  const riskQuota = Math.ceil(mixLimit * 0.6);
+  const selectedIds = new Set<number>();
+  const smartDailyMix: WordReviewState[] = [];
+
+  for (const item of forgettingRisk.slice(0, riskQuota)) {
+    selectedIds.add(item.word.id);
+    smartDailyMix.push(item);
+  }
+  for (const item of recentlyLearned) {
+    if (smartDailyMix.length >= mixLimit) break;
+    if (!selectedIds.has(item.word.id)) {
+      selectedIds.add(item.word.id);
+      smartDailyMix.push(item);
+    }
+  }
+  for (const item of [...allEvaluated].sort((a, b) => b.priorityScore - a.priorityScore)) {
+    if (smartDailyMix.length >= mixLimit) break;
+    if (!selectedIds.has(item.word.id)) {
+      selectedIds.add(item.word.id);
+      smartDailyMix.push(item);
+    }
+  }
+
+  return {
+    allStates: allEvaluated,
+    recentlyLearned,
+    forgettingRisk,
+    masteredWords,
+    smartDailyMix
+  };
+}
+
+export function computeWordMemoryHealth(
+  allVocabulary: Word[],
+  learnedWordIds: number[] = [],
+  lastActivityMap: { [wordId: number]: number } = {},
+  srsDataMap: { [wordId: number]: SrsWordItem } = {},
+  vocabLearnedDates: { [wordId: number]: number } = {},
+  now = Date.now()
+): MemoryHealthSummary {
+  const buckets = getDailyReviewBuckets(
+    allVocabulary,
+    learnedWordIds,
+    lastActivityMap,
+    srsDataMap,
+    vocabLearnedDates,
+    12,
+    now
+  );
+  const totalInLibrary = buckets.allStates.length;
+  const averageRetentionPct = totalInLibrary
+    ? Math.round(buckets.allStates.reduce((sum, s) => sum + s.memoryRetention, 0) / totalInLibrary)
+    : 0;
+
+  return {
+    totalInLibrary,
+    recentCount: buckets.recentlyLearned.length,
+    forgettingRiskCount: buckets.forgettingRisk.length,
+    masteredCount: buckets.masteredWords.length,
+    averageRetentionPct
+  };
 }
 
 /**

@@ -5,6 +5,7 @@ export interface DialogueTurn {
   gender: 'male' | 'female';
   accent: ToeicAccent;
   text: string;
+  textVi?: string;
 }
 
 const ACCENT_BCP47: Record<ToeicAccent, string> = {

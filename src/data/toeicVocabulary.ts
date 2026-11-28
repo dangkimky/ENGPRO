@@ -919,5 +919,222 @@ export const toeicVocabulary: ToeicVocabWord[] = [
     exampleVi: 'Lắp đặt sàn chống trượt đã giảm thiểu đáng kể số vụ yêu cầu bồi thường tai nạn.',
     sentences: ['Installing anti-slip flooring mitigated workplace injury claims significantly.'],
     translations: ['Lắp đặt sàn chống trượt đã giảm thiểu đáng kể số vụ yêu cầu bồi thường tai nạn.']
+  },
+  // ==================== EXPANDED CORE & HIGH-BAND ETS DECK (5097-5120) ====================
+  {
+    id: 5097, word: 'Confirm', type: 'v', meaning: 'Xác nhận chính thức (lịch hẹn, đơn hàng)',
+    topic: 'Office Procedures', level: 1, toeicBand: 350, tier: 1, ipa: '/kənˈfɜːrm/',
+    wordFamily: ['confirm (v)', 'confirmation (n)', 'confirmed (adj)'], paraphrases: ['verify', 'validate'], collocations: ['confirm attendance'],
+    example: 'Please reply by Friday to confirm your attendance at the annual workshop.',
+    exampleVi: 'Vui lòng phản hồi trước thứ Sáu để xác nhận sự tham dự của bạn tại hội thảo thường niên.',
+    sentences: ['Please reply by Friday to confirm your attendance at the annual workshop.'],
+    translations: ['Vui lòng phản hồi trước thứ Sáu để xác nhận sự tham dự của bạn tại hội thảo thường niên.']
+  },
+  {
+    id: 5098, word: 'Enclosure', type: 'n', meaning: 'Tài liệu đính kèm (trong thư/bưu kiện)',
+    topic: 'Office Procedures', level: 1, toeicBand: 450, tier: 2, ipa: '/ɪnˈkloʊ.ʒər/',
+    wordFamily: ['enclose (v)', 'enclosure (n)', 'enclosed (adj)'], paraphrases: ['attachment', 'inserted document'], collocations: ['review the enclosed brochure'],
+    example: 'Please see the enclosed brochure for updated membership rates.',
+    exampleVi: 'Vui lòng xem tài liệu đính kèm để biết biểu phí thành viên mới nhất.',
+    sentences: ['Please see the enclosed brochure for updated membership rates.'],
+    translations: ['Vui lòng xem tài liệu đính kèm để biết biểu phí thành viên mới nhất.']
+  },
+  {
+    id: 5099, word: 'Notify', type: 'v', meaning: 'Thông báo cho ai biết',
+    topic: 'General Business', level: 1, toeicBand: 350, tier: 1, ipa: '/ˈnoʊ.tɪ.faɪ/',
+    wordFamily: ['notify (v)', 'notification (n)'], paraphrases: ['inform', 'alert', 'advise'], collocations: ['notify in advance'],
+    example: 'Tenants must notify the building manager two weeks before moving out.',
+    exampleVi: 'Người thuê phải thông báo cho quản lý tòa nhà trước 2 tuần khi chuyển đi.',
+    sentences: ['Tenants must notify the building manager two weeks before moving out.'],
+    translations: ['Người thuê phải thông báo cho quản lý tòa nhà trước 2 tuần khi chuyển đi.']
+  },
+  {
+    id: 5100, word: 'Reschedule', type: 'v', meaning: 'Dời lịch, sắp xếp lại thời gian',
+    topic: 'General Business', level: 1, toeicBand: 350, tier: 1, ipa: '/ˌriːˈskedʒ.uːl/',
+    wordFamily: ['reschedule (v)', 'schedule (n/v)'], paraphrases: ['postpone', 'move to a later date'], collocations: ['reschedule the appointment'],
+    example: 'Due to heavy snow, the client decided to reschedule Thursday’s inspection.',
+    exampleVi: 'Do tuyết rơi dày, khách hàng quyết định dời buổi kiểm tra ngày thứ Năm.',
+    sentences: ['Due to heavy snow, the client decided to reschedule Thursday’s inspection.'],
+    translations: ['Do tuyết rơi dày, khách hàng quyết định dời buổi kiểm tra ngày thứ Năm.']
+  },
+  {
+    id: 5101, word: 'Purchase', type: 'v', meaning: 'Mua sắm, thu mua thiết bị',
+    topic: 'Purchasing & Logistics', level: 1, toeicBand: 350, tier: 1, ipa: '/ˈpɜːr.tʃəs/',
+    wordFamily: ['purchase (v/n)', 'purchaser (n)'], paraphrases: ['buy', 'acquire', 'procure'], collocations: ['make a purchase'],
+    example: 'The department purchased ten ergonomic office chairs last month.',
+    exampleVi: 'Phòng ban đã mua mười chiếc ghế văn phòng công thái học vào tháng trước.',
+    sentences: ['The department purchased ten ergonomic office chairs last month.'],
+    translations: ['Phòng ban đã mua mười chiếc ghế văn phòng công thái học vào tháng trước.']
+  },
+  {
+    id: 5102, word: 'Inventory', type: 'n', meaning: 'Hàng tồn kho, bảng kiểm kê',
+    topic: 'Purchasing & Logistics', level: 2, toeicBand: 450, tier: 2, ipa: '/ˈɪn.vən.tɔːr.i/',
+    wordFamily: ['inventory (n/v)'], paraphrases: ['stock', 'merchandise on hand'], collocations: ['take inventory'],
+    example: 'Warehouse staff perform a complete inventory audit every December.',
+    exampleVi: 'Nhân viên kho tiến hành kiểm kê toàn bộ hàng tồn kho vào mỗi tháng Mười Hai.',
+    sentences: ['Warehouse staff perform a complete inventory audit every December.'],
+    translations: ['Nhân viên kho tiến hành kiểm kê toàn bộ hàng tồn kho vào mỗi tháng Mười Hai.']
+  },
+  {
+    id: 5103, word: 'Eligibility', type: 'n', meaning: 'Tư cách hợp lệ, đủ điều kiện',
+    topic: 'Human Resources', level: 2, toeicBand: 600, tier: 3, ipa: '/ˌel.ɪ.dʒəˈbɪl.ə.ti/',
+    wordFamily: ['eligible (adj)', 'eligibility (n)'], paraphrases: ['qualification', 'entitlement'], collocations: ['meet eligibility criteria'],
+    example: 'Part-time staff gain eligibility for health benefits after ninety days.',
+    exampleVi: 'Nhân viên bán thời gian đủ điều kiện hưởng phúc lợi y tế sau chín mươi ngày.',
+    sentences: ['Part-time staff gain eligibility for health benefits after ninety days.'],
+    translations: ['Nhân viên bán thời gian đủ điều kiện hưởng phúc lợi y tế sau chín mươi ngày.']
+  },
+  {
+    id: 5104, word: 'Complimentary', type: 'adj', meaning: 'Miễn phí (quà tặng, đồ uống kèm theo)',
+    topic: 'Travel & Hospitality', level: 2, toeicBand: 450, tier: 2, ipa: '/ˌkɑːm.pləˈmen.tər.i/',
+    wordFamily: ['compliment (n/v)', 'complimentary (adj)'], paraphrases: ['free of charge', 'on the house'], collocations: ['complimentary breakfast'],
+    example: 'Hotel guests receive complimentary airport shuttle service every hour.',
+    exampleVi: 'Khách lưu trú khách sạn được hưởng dịch vụ xe đưa đón sân bay miễn phí mỗi giờ.',
+    sentences: ['Hotel guests receive complimentary airport shuttle service every hour.'],
+    translations: ['Khách lưu trú khách sạn được hưởng dịch vụ xe đưa đón sân bay miễn phí mỗi giờ.']
+  },
+  {
+    id: 5105, word: 'Expedite', type: 'v', meaning: 'Đẩy nhanh tiến độ xử lý',
+    topic: 'Purchasing & Logistics', level: 3, toeicBand: 750, tier: 4, ipa: '/ˈek.spə.daɪt/',
+    wordFamily: ['expedite (v)', 'expedited (adj)'], paraphrases: ['speed up', 'accelerate'], collocations: ['expedited shipping'],
+    example: 'Customers can select expedited shipping for an additional fifteen-dollar fee.',
+    exampleVi: 'Khách hàng có thể chọn giao hàng hỏa tốc với phụ phí 15 đô la.',
+    sentences: ['Customers can select expedited shipping for an additional fifteen-dollar fee.'],
+    translations: ['Khách hàng có thể chọn giao hàng hỏa tốc với phụ phí 15 đô la.']
+  },
+  {
+    id: 5106, word: 'Obligation', type: 'n', meaning: 'Nghĩa vụ pháp lý / trách nhiệm bắt buộc',
+    topic: 'Contracts & Legal', level: 2, toeicBand: 600, tier: 3, ipa: '/ˌɑːb.ləˈɡeɪ.ʃən/',
+    wordFamily: ['oblige (v)', 'obligatory (adj)', 'obligation (n)'], paraphrases: ['duty', 'contractual commitment'], collocations: ['under no obligation'],
+    example: 'Subscribers are under no obligation to renew after the trial ends.',
+    exampleVi: 'Người đăng ký không có nghĩa vụ phải gia hạn sau khi thời gian dùng thử kết thúc.',
+    sentences: ['Subscribers are under no obligation to renew after the trial ends.'],
+    translations: ['Người đăng ký không có nghĩa vụ phải gia hạn sau khi thời gian dùng thử kết thúc.']
+  },
+  {
+    id: 5107, word: 'Substantial', type: 'adj', meaning: 'Đáng kể, lớn về quy mô/giá trị',
+    topic: 'Finance & Budgeting', level: 2, toeicBand: 600, tier: 3, ipa: '/səbˈstæn.ʃəl/',
+    wordFamily: ['substance (n)', 'substantial (adj)', 'substantially (adv)'], paraphrases: ['considerable', 'significant'], collocations: ['substantial savings'],
+    example: 'Switching to LED fixtures produced substantial energy savings across our plants.',
+    exampleVi: 'Chuyển sang đèn LED mang lại khoản tiết kiệm điện đáng kể tại các nhà máy.',
+    sentences: ['Switching to LED fixtures produced substantial energy savings across our plants.'],
+    translations: ['Chuyển sang đèn LED mang lại khoản tiết kiệm điện đáng kể tại các nhà máy.']
+  },
+  {
+    id: 5108, word: 'Malfunction', type: 'n', meaning: 'Sự cố hỏng hóc kỹ thuật',
+    topic: 'Manufacturing & QA', level: 2, toeicBand: 600, tier: 3, ipa: '/ˌmælˈfʌŋk.ʃən/',
+    wordFamily: ['malfunction (n/v)'], paraphrases: ['breakdown', 'technical failure'], collocations: ['equipment malfunction'],
+    example: 'A software malfunction briefly interrupted online ticket checkout yesterday.',
+    exampleVi: 'Một sự cố phần mềm đã làm gián đoạn ngắn quá trình thanh toán vé trực tuyến hôm qua.',
+    sentences: ['A software malfunction briefly interrupted online ticket checkout yesterday.'],
+    translations: ['Một sự cố phần mềm đã làm gián đoạn ngắn quá trình thanh toán vé trực tuyến hôm qua.']
+  },
+  {
+    id: 5109, word: 'Authorize', type: 'v', meaning: 'Ủy quyền, phê duyệt chính thức',
+    topic: 'Contracts & Legal', level: 2, toeicBand: 600, tier: 3, ipa: '/ˈɔː.θə.raɪz/',
+    wordFamily: ['authorize (v)', 'authorization (n)', 'authorized (adj)'], paraphrases: ['approve', 'empower'], collocations: ['authorized personnel only'],
+    example: 'Only authorized supervisors may access the payroll archive.',
+    exampleVi: 'Chỉ những quản lý được ủy quyền mới được truy cập kho dữ liệu bảng lương.',
+    sentences: ['Only authorized supervisors may access the payroll archive.'],
+    translations: ['Chỉ những quản lý được ủy quyền mới được truy cập kho dữ liệu bảng lương.']
+  },
+  {
+    id: 5110, word: 'Renovate', type: 'v', meaning: 'Cải tạo, tu sửa tòa nhà',
+    topic: 'Real Estate & Property', level: 1, toeicBand: 450, tier: 2, ipa: '/ˈren.ə.veɪt/',
+    wordFamily: ['renovate (v)', 'renovation (n)'], paraphrases: ['remodel', 'refurbish'], collocations: ['undergo renovation'],
+    example: 'The historic lobby will be closed for two weeks while contractors renovate it.',
+    exampleVi: 'Sảnh đón khách lịch sử sẽ đóng cửa 2 tuần trong lúc nhà thầu tiến hành cải tạo.',
+    sentences: ['The historic lobby will be closed for two weeks while contractors renovate it.'],
+    translations: ['Sảnh đón khách lịch sử sẽ đóng cửa 2 tuần trong lúc nhà thầu tiến hành cải tạo.']
+  },
+  {
+    id: 5111, word: 'Accommodate', type: 'v', meaning: 'Đáp ứng (nhu cầu) / chứa được (số người)',
+    topic: 'Travel & Hospitality', level: 2, toeicBand: 600, tier: 3, ipa: '/əˈkɑː.mə.deɪt/',
+    wordFamily: ['accommodate (v)', 'accommodation (n)'], paraphrases: ['seat', 'cater to', 'fulfill'], collocations: ['accommodate special requests'],
+    example: 'The grand ballroom can comfortably accommodate up to 350 banquet guests.',
+    exampleVi: 'Phòng tiệc lớn có thể chứa thoải mái tối đa 350 khách dự tiệc.',
+    sentences: ['The grand ballroom can comfortably accommodate up to 350 banquet guests.'],
+    translations: ['Phòng tiệc lớn có thể chứa thoải mái tối đa 350 khách dự tiệc.']
+  },
+  {
+    id: 5112, word: 'Compatible', type: 'adj', meaning: 'Tương thích (phần mềm, linh kiện)',
+    topic: 'IT & Telecommunications', level: 2, toeicBand: 600, tier: 3, ipa: '/kəmˈpæt.ə.bəl/',
+    wordFamily: ['compatible (adj)', 'compatibility (n)'], paraphrases: ['workable with', 'matched'], collocations: ['compatible with all devices'],
+    example: 'The upgraded cloud portal is compatible with both Android and iOS tablets.',
+    exampleVi: 'Cổng điện toán đám mây nâng cấp tương thích với cả máy tính bảng Android và iOS.',
+    sentences: ['The upgraded cloud portal is compatible with both Android and iOS tablets.'],
+    translations: ['Cổng điện toán đám mây nâng cấp tương thích với cả máy tính bảng Android và iOS.']
+  },
+  {
+    id: 5113, word: 'Reimburse', type: 'v', meaning: 'Hoàn trả tiền công tác/chi phí',
+    topic: 'Finance & Budgeting', level: 2, toeicBand: 600, tier: 3, ipa: '/ˌriː.ɪmˈbɜːrs/',
+    wordFamily: ['reimburse (v)', 'reimbursement (n)'], paraphrases: ['pay back', 'refund expenses'], collocations: ['reimburse travel expenses'],
+    example: 'Accounting will reimburse approved meal receipts within ten business days.',
+    exampleVi: 'Kế toán sẽ hoàn trả các hóa đơn ăn uống được duyệt trong vòng 10 ngày làm việc.',
+    sentences: ['Accounting will reimburse approved meal receipts within ten business days.'],
+    translations: ['Kế toán sẽ hoàn trả các hóa đơn ăn uống được duyệt trong vòng 10 ngày làm việc.']
+  },
+  {
+    id: 5114, word: 'Demographic', type: 'n', meaning: 'Nhóm nhân khẩu học / phân khúc khách hàng',
+    topic: 'Marketing & Sales', level: 3, toeicBand: 750, tier: 4, ipa: '/ˌdem.əˈɡræf.ɪk/',
+    wordFamily: ['demographic (n/adj)', 'demographics (n)'], paraphrases: ['target audience', 'age group'], collocations: ['target demographic'],
+    example: 'Market researchers analyzed the purchasing habits of the 25–34 demographic.',
+    exampleVi: 'Chuyên viên nghiên cứu thị trường phân tích thói quen mua sắm của nhóm tuổi 25–34.',
+    sentences: ['Market researchers analyzed the purchasing habits of the 25–34 demographic.'],
+    translations: ['Chuyên viên nghiên cứu thị trường phân tích thói quen mua sắm của nhóm tuổi 25–34.']
+  },
+  {
+    id: 5115, word: 'Stipulate', type: 'v', meaning: 'Quy định rõ (trong hợp đồng)',
+    topic: 'Contracts & Legal', level: 3, toeicBand: 900, tier: 5, ipa: '/ˈstɪp.jə.leɪt/',
+    wordFamily: ['stipulate (v)', 'stipulation (n)'], paraphrases: ['specify', 'state explicitly'], collocations: ['stipulation in the lease'],
+    example: 'Clause 8 stipulates that all packaging materials must be recyclable.',
+    exampleVi: 'Điều khoản 8 quy định rõ toàn bộ vật liệu đóng gói phải có thể tái chế.',
+    sentences: ['Clause 8 stipulates that all packaging materials must be recyclable.'],
+    translations: ['Điều khoản 8 quy định rõ toàn bộ vật liệu đóng gói phải có thể tái chế.']
+  },
+  {
+    id: 5116, word: 'Lucrative', type: 'adj', meaning: 'Sinh lời cao, béo bở',
+    topic: 'Finance & Budgeting', level: 3, toeicBand: 900, tier: 5, ipa: '/ˈluː.krə.tɪv/',
+    wordFamily: ['lucrative (adj)', 'lucratively (adv)'], paraphrases: ['profitable', 'high-yielding'], collocations: ['lucrative partnership'],
+    example: 'Securing the distribution contract proved extremely lucrative for our regional branch.',
+    exampleVi: 'Giành được hợp đồng phân phối mang lại lợi nhuận rất cao cho chi nhánh khu vực.',
+    sentences: ['Securing the distribution contract proved extremely lucrative for our regional branch.'],
+    translations: ['Giành được hợp đồng phân phối mang lại lợi nhuận rất cao cho chi nhánh khu vực.']
+  },
+  {
+    id: 5117, word: 'Contingent', type: 'adj', meaning: 'Phụ thuộc vào điều kiện xảy ra',
+    topic: 'Contracts & Legal', level: 3, toeicBand: 900, tier: 5, ipa: '/kənˈtɪn.dʒənt/',
+    wordFamily: ['contingent (adj/n)', 'contingency (n)'], paraphrases: ['dependent on', 'subject to'], collocations: ['contingent upon approval'],
+    example: 'The hiring offer is contingent upon successful completion of a background check.',
+    exampleVi: 'Đề nghị tuyển dụng phụ thuộc vào việc hoàn tất kiểm tra lý lịch thành công.',
+    sentences: ['The hiring offer is contingent upon successful completion of a background check.'],
+    translations: ['Đề nghị tuyển dụng phụ thuộc vào việc hoàn tất kiểm tra lý lịch thành công.']
+  },
+  {
+    id: 5118, word: 'Consensus', type: 'n', meaning: 'Sự đồng thuận chung',
+    topic: 'General Business', level: 3, toeicBand: 750, tier: 4, ipa: '/kənˈsen.səs/',
+    wordFamily: ['consensus (n)'], paraphrases: ['unanimous agreement'], collocations: ['reach a consensus'],
+    example: 'After two hours of debate, the board reached a consensus on the expansion budget.',
+    exampleVi: 'Sau 2 giờ tranh luận, hội đồng đạt được sự đồng thuận về ngân sách mở rộng.',
+    sentences: ['After two hours of debate, the board reached a consensus on the expansion budget.'],
+    translations: ['Sau 2 giờ tranh luận, hội đồng đạt được sự đồng thuận về ngân sách mở rộng.']
+  },
+  {
+    id: 5119, word: 'Stringent', type: 'adj', meaning: 'Nghiêm ngặt, khắt khe (quy định, tiêu chuẩn)',
+    topic: 'Manufacturing & QA', level: 3, toeicBand: 900, tier: 5, ipa: '/ˈstrɪn.dʒənt/',
+    wordFamily: ['stringent (adj)', 'stringently (adv)'], paraphrases: ['strict', 'rigorous'], collocations: ['stringent safety guidelines'],
+    example: 'Medical device makers must adhere to stringent sterilization protocols.',
+    exampleVi: 'Nhà sản xuất thiết bị y tế phải tuân thủ các quy trình khử trùng nghiêm ngặt.',
+    sentences: ['Medical device makers must adhere to stringent sterilization protocols.'],
+    translations: ['Nhà sản xuất thiết bị y tế phải tuân thủ các quy trình khử trùng nghiêm ngặt.']
+  },
+  {
+    id: 5120, word: 'Redundant', type: 'adj', meaning: 'Dư thừa, trùng lặp không cần thiết',
+    topic: 'IT & Telecommunications', level: 3, toeicBand: 900, tier: 5, ipa: '/rɪˈdʌn.dənt/',
+    wordFamily: ['redundant (adj)', 'redundancy (n)'], paraphrases: ['repetitive', 'unnecessary'], collocations: ['eliminate redundant steps'],
+    example: 'Automating invoice entry eliminated three hours of redundant clerical work daily.',
+    exampleVi: 'Tự động hóa nhập hóa đơn đã loại bỏ ba giờ công việc văn phòng trùng lặp mỗi ngày.',
+    sentences: ['Automating invoice entry eliminated three hours of redundant clerical work daily.'],
+    translations: ['Tự động hóa nhập hóa đơn đã loại bỏ ba giờ công việc văn phòng trùng lặp mỗi ngày.']
   }
 ];
